@@ -382,25 +382,47 @@ CAMS_MAP = {"so4": ["aermr11"], "om": ["aermr07", "aermr08"], "bc": ["aermr09", 
             "du2": ["aermr05"], "du3": ["aermr06"]}
 
 
-def _cams_point(path, lat, lon, alt):
+def _cams_point(path, lat, lon, alt, min_frac=0.05):
+    """CAMS species (ug m-3) at the grid point nearest the site, per time step at the pressure level closest
+    to the station's standard-atmosphere pressure that is above ground.
+
+    EAC4 pressure levels below the model surface hold zeros: with one fixed level (e.g. 950 hPa at Pallas,
+    1000 hPa at Norunda) every low-pressure situation would give an all-zero, or near-zero, composition. A
+    level counts as underground when its total aerosol mass is below min_frac of the largest total over the
+    levels at that time; the next-closest level is used instead (level_used is returned as a column).
+    """
     with xr.open_dataset(path) as ds:
         tname = "valid_time" if "valid_time" in ds.dims else "time"
         lonv = lon % 360 if float(ds["longitude"].max()) > 180 else lon
         p = ds.sel(latitude=lat, longitude=lonv, method="nearest")
         ps, _ = std_atm(alt)
-        lev = float(p["pressure_level"].sel(pressure_level=min(ps, 1000.0), method="nearest"))
-        p = p.sel(pressure_level=lev)
-        z = 44330.8 * (1 - (lev / 1013.25) ** 0.190263)
-        rho = lev * 100.0 / (287.05 * (288.15 - 0.0065 * z))          # kg m-3
+        levs = p["pressure_level"].values.astype(float)
         cols = {}
         for k, vs in CAMS_MAP.items():
             have = [v for v in vs if v in p]
-            if have:
-                a = sum(p[v] for v in have)
-                for d in [d for d in a.dims if d != tname]:
-                    a = a.isel({d: 0})
-                cols[k] = a.values.astype(float) * rho * 1e9          # ug m-3
-        return pd.DataFrame(cols, index=pd.DatetimeIndex(p[tname].values))
+            if not have:
+                continue
+            a = sum(p[v] for v in have)
+            for d in [d for d in a.dims if d not in (tname, "pressure_level")]:
+                a = a.isel({d: 0})
+            cols[k] = a.transpose(tname, "pressure_level").values.astype(float)   # (time, level), kg kg-1
+        t = pd.DatetimeIndex(p[tname].values)
+    if not cols:
+        return pd.DataFrame(index=t)
+    tot = np.nansum(np.stack(list(cols.values())), axis=0)                            # (time, level)
+    ok = np.isfinite(tot) & (tot > min_frac * np.nanmax(tot, axis=1, keepdims=True)) & (tot > 0)
+    order = np.argsort(np.abs(levs - min(ps, 1000.0)))                                 # closest first
+    pick = np.full(len(t), -1)
+    for j in order[::-1]:                                                              # closest valid wins
+        pick = np.where(ok[:, j], j, pick)
+    rows = np.arange(len(t))
+    good = pick >= 0
+    lev = np.where(good, levs[np.clip(pick, 0, None)], np.nan)
+    z = 44330.8 * (1 - (lev / 1013.25) ** 0.190263)
+    rho = lev * 100.0 / (287.05 * (288.15 - 0.0065 * z))                               # kg m-3
+    out = {k: np.where(good, v[rows, np.clip(pick, 0, None)], np.nan) * rho * 1e9 for k, v in cols.items()}
+    out["level_used"] = lev
+    return pd.DataFrame(out, index=t)
 
 
 def load_cams(site):
@@ -429,7 +451,7 @@ def cams_for_hours(cams, hours):
         c = c[~c.index.duplicated()]
         r = c.reindex(hours, method="nearest", tolerance=pd.Timedelta("2h"))
         m = r[cols].notna().all(axis=1)
-        res[m] = r[m]
+        res[m] = r.loc[m, cols]
         tag[m] = "cams3h"
     mon = cams.get("mon")
     if mon is not None:

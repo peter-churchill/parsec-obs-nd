@@ -8,6 +8,9 @@
 # Sensitivity runs go to another directory with extra parsec_run.py options, e.g.
 #   OUTDIR=runs_tail_coarse EXTRA="--tail lognormal --coarse cams --subsample 15" sbatch --array=... parsec_array.sbatch pallas
 #
+# Uniform-CAMS composition (inputs/<site>_parcel_inputs_cams.nc from build_composition.py --cams-only --suffix _cams):
+#   INPUTS_SUFFIX=_cams OUTDIR=runs_cams sbatch --array=... parsec_array.sbatch pallas
+#
 # Test first with one task and check it with `seff <jobid>`:
 #   sbatch --array=0 parsec_array.sbatch ena
 #
@@ -42,7 +45,7 @@ conda activate "$CONDA_ENV"
 cd "$REPO"
 for attempt in 1 2 3; do
     python -u parsec_run.py \
-        --inputs "inputs/${SITE}_parcel_inputs.nc" \
+        --inputs "inputs/${SITE}_parcel_inputs${INPUTS_SUFFIX:-}.nc" \
         --parsec "$PARSEC_DIR" \
         --chunk-hours "$CHUNK" \
         --task "$SLURM_ARRAY_TASK_ID" \

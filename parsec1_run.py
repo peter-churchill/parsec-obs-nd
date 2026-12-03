@@ -77,7 +77,8 @@ def _set_aerosol(text, modes, massfrac):
     block = re.sub(r"^\s*!?\s*Aer\d_\w+\s*=.*\n", "", text[a:b], flags=re.M)
     lines = [f"Aer1_Nlognorm_modes = {len(modes)},"]
     lines += [f"Aer1_mode{j + 1} = {n:.6e}, {r:.6e}, {s:.5f}," for j, (n, r, s) in enumerate(modes)]
-    lines += ["Aer1_massfracs = " + ", ".join(f"{x:.8f}" for x in massfrac) + ","]
+    # full double precision: PARSEC stops if the fractions do not add up to 1 within 1e-12
+    lines += ["Aer1_massfracs = " + ", ".join(f"{x:.17g}" for x in massfrac) + ","]
     return text[:a] + block + "\n".join(lines) + "\n" + text[b:]
 
 
@@ -90,7 +91,7 @@ def massfrac7(mf8):
     m7[3] += mf[7]
     m7 = np.clip(m7, 0, None)
     m7 /= m7.sum()
-    m7[-1] = 1.0 - m7[:-1].sum()          # sum exactly 1 after rounding of the others
+    m7[-1] = max(0.0, 1.0 - m7[:-1].sum())  # sum 1 to double precision (PARSEC's tolerance is 1e-12)
     return m7
 
 

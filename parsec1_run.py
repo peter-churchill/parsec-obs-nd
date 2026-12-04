@@ -205,6 +205,10 @@ def main():
     ap.add_argument("--max-hours", type=int, help="testing: only the first N hours of the chunk")
     ap.add_argument("--w-grid", type=float, nargs="+", default=W_GRID)
     ap.add_argument("--rh0", type=float, default=98.0, help="start relative humidity (%%); cloud base stays at T0, P0")
+    ap.add_argument("--start", choices=["state", "cloudbase"], default="state",
+                    help="state (default): start_state below cloud base, so the parcel saturates at T0, P0 and the "
+                         "numbers are scaled by its aerosol factor; cloudbase: start AT T0, P0 with --rh0 and unscaled "
+                         "numbers, as parsec_run.py did (cloud base then ~40 m higher; for the old-vs-new attribution)")
     ap.add_argument("--cloud-depth", type=float, default=150.0, help="m above cloud base where the run ends")
     ap.add_argument("--subsample", type=int, default=1, help="every n-th hour (test runs)")
     ap.add_argument("--keep-workdir", action="store_true", help="debug: keep the scratch dir")
@@ -257,7 +261,7 @@ def main():
             D = md["mode_D"].values[im]; S = md["mode_sigma"].values[im]; N = md["mode_N"].values[im]
             ok = np.isfinite(D) & np.isfinite(S) & np.isfinite(N) & (N > 0)
             T0, P0 = float(ds["T0"].values[ih]), float(ds["P0"].values[ih])
-            base = dict(site=site, hour_index=ih, hour=hour, config=a.config,
+            base = dict(site=site, hour_index=ih, hour=hour, config=a.config, start=a.start,
                         N_input_cm3=float(N[ok].sum()),
                         N_meas_cm3=float(md["Ntot_meas"].values[im]) if "Ntot_meas" in md else np.nan,
                         N100_meas_cm3=float(md["N100_meas"].values[im]) if "N100_meas" in md else np.nan,
@@ -269,6 +273,8 @@ def main():
             if not why:
                 try:
                     T_s, p_s, dz, f = start_state(sse, T0, P0, a.rh0)
+                    if a.start == "cloudbase":                 # as parsec_run.py: start at T0, P0 (dz only sets time_limit)
+                        T_s, p_s, f = T0, P0, 1.0
                 except Exception as ex:
                     why = f"start_state: {ex}"[:200]
             if why:

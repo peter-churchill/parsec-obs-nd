@@ -337,6 +337,8 @@ def main():
                          "emur / --parcel-radius per metre (default: adiabatic, no entrainment)")
     ap.add_argument("--parcel-radius", type=float, default=350.0, help="m, with --entrainment")
     ap.add_argument("--env-lapse", type=float, default=6.5, help="K km-1 environmental lapse rate, with --entrainment")
+    ap.add_argument("--modes", help="use the fitted modes (fit_pnsd.py, inputs/<site>_pnsd_modes.nc) evaluated on the "
+                    "measured grid instead of the measured spectrum (same bins; for the old-vs-new attribution)")
     ap.add_argument("--subsample", type=int, default=1,
                     help="run every n-th cloud hour only (sensitivity tests); chunks are made after subsampling")
     ap.add_argument("--dt", type=float, default=1.0)
@@ -371,6 +373,10 @@ def main():
     if a.max_hours:
         h1 = min(h1, h0 + a.max_hours)
     d_nm = ds["diameter"].values
+    modes = None
+    if a.modes:
+        md = xr.open_dataset(a.modes).load()
+        mpos = {pd.Timestamp(h): i for i, h in enumerate(md["hour"].values)}
     outdir = os.path.join(a.outdir, site)
     os.makedirs(outdir, exist_ok=True)
     out_csv = os.path.join(outdir, f"chunk_{a.task:05d}.csv")
@@ -382,6 +388,16 @@ def main():
         for ih in sel[h0:h1]:
             hour = pd.Timestamp(ds["hour"].values[ih])
             spec = ds["dNdlogDp"].values[ih]
+            if a.modes:
+                im = mpos.get(hour)
+                if im is None:
+                    continue
+                Dm, Sm, Nm = md["mode_D"].values[im], md["mode_sigma"].values[im], md["mode_N"].values[im]
+                fit = np.zeros_like(d_nm, dtype=float)
+                for Dj, Sj, Nj in zip(Dm, Sm, Nm):
+                    if np.isfinite(Nj) and Nj > 0:
+                        fit += Nj / (np.sqrt(2 * np.pi) * np.log10(Sj)) * np.exp(-0.5 * (np.log10(d_nm / Dj) / np.log10(Sj)) ** 2)
+                spec = np.where(np.isfinite(spec), fit, np.nan)          # same measured range, fitted shape
             bins = spectrum_to_bins(spec, d_nm, a.subdivide)
             mfrac = ds["massfrac"].values[ih]
             ext = dict(N_tail_cm3=0.0, N_coarse_cm3=0.0, tail_flag="off")

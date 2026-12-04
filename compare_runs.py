@@ -7,6 +7,7 @@ For each site: the ratio test/base of
 and the median number added above the measured spectrum (N_tail_cm3, N_coarse_cm3 from the test runs).
 
 python compare_runs.py --test runs_tail_coarse --sites ena lasic mace-head pallas granada
+python compare_runs.py --test runs_v1 --sites ena lasic pallas      # PARSEC v1.0.0 vs the UFO fork
 """
 import netCDF4  # noqa: F401  first, before numpy/stdlib extensions: else Python intermittently aborts (heap corruption) when netCDF4 loads later
 import argparse
@@ -28,8 +29,9 @@ def runs(rundir, site):
         return None
     df = pd.concat([pd.read_csv(x, parse_dates=["hour"]) for x in f], ignore_index=True)
     df = df[df["status"] == "ok"].drop_duplicates(["hour", "w"], keep="last")
-    if "Nd_c3" not in df:
-        df["Nd_c3"] = df["AF_c3"] * df["N_input_cm3"]
+    for c in (2, 3):
+        if f"Nd_c{c}" not in df and f"AF_c{c}" in df:
+            df[f"Nd_c{c}"] = df[f"AF_c{c}"] * df["N_input_cm3"]
     return df
 
 
@@ -73,13 +75,21 @@ def main():
             continue
         m = T.merge(B, on=["hour", "w"], suffixes=("_t", "_b"))
         hrs = m["hour"].nunique()
-        print(f"\n{site}: {hrs} common hours; added above the spectrum: tail {T['N_tail_cm3'].median():.2f} cm-3, "
-              f"coarse {T['N_coarse_cm3'].median():.2f} cm-3 (median; p90 {T['N_coarse_cm3'].quantile(.9):.2f}); "
-              f"tail fits ok {np.mean(T.drop_duplicates('hour')['tail_flag'] == 'ok'):.0%}")
-        print("     w    Nd test/base, median (10-90 %)       Smax test/base")
+        if "N_tail_cm3" in T:
+            print(f"\n{site}: {hrs} common hours; added above the spectrum: tail {T['N_tail_cm3'].median():.2f} cm-3, "
+                  f"coarse {T['N_coarse_cm3'].median():.2f} cm-3 (median; p90 {T['N_coarse_cm3'].quantile(.9):.2f}); "
+                  f"tail fits ok {np.mean(T.drop_duplicates('hour')['tail_flag'] == 'ok'):.0%}")
+        else:
+            print(f"\n{site}: {hrs} common hours")
+        h1 = m.drop_duplicates("hour")
+        print(f"   N_input test/base {q(h1['N_input_cm3_t'] / h1['N_input_cm3_b'])}   (per hour; v1 = sum of the fitted modes)")
+        print("     w    Nd_c3 test/base, median (10-90 %)    Nd_c2 test/base                 Smax test/base")
         for w, g in m.groupby("w"):
-            print(f"   {w:4.2f}   {q(g['Nd_c3_t'] / g['Nd_c3_b']):28s}   {q(g['Smax_pct_t'] / g['Smax_pct_b']) if 'Smax_pct_t' in g else '-'}")
-        row = dict(site=site, hours=hrs, N_tail=T["N_tail_cm3"].median(), N_coarse=T["N_coarse_cm3"].median())
+            c2 = q(g['Nd_c2_t'] / g['Nd_c2_b']) if {'Nd_c2_t', 'Nd_c2_b'} <= set(g) else '-'
+            sm = q(g['Smax_pct_t'] / g['Smax_pct_b']) if 'Smax_pct_t' in g else '-'
+            print(f"   {w:4.2f}   {q(g['Nd_c3_t'] / g['Nd_c3_b']):32s}   {c2:30s}  {sm}")
+        row = dict(site=site, hours=hrs, N_tail=T["N_tail_cm3"].median() if "N_tail_cm3" in T else np.nan,
+                   N_coarse=T["N_coarse_cm3"].median() if "N_coarse_cm3" in T else np.nan)
         for wt in ("pdf", "flux"):
             nt = weighted(site, test, wt, os.path.join(out, f"{site}_test_{wt}.nc"))
             nb = weighted(site, a.base, wt, os.path.join(out, f"{site}_base_{wt}.nc"))

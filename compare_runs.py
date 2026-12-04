@@ -83,11 +83,13 @@ def main():
             print(f"\n{site}: {hrs} common hours")
         h1 = m.drop_duplicates("hour")
         print(f"   N_input test/base {q(h1['N_input_cm3_t'] / h1['N_input_cm3_b'])}   (per hour; v1 = sum of the fitted modes)")
-        print("     w    Nd_c3 test/base, median (10-90 %)    Nd_c2 test/base                 Smax test/base")
+        print("     w    Nd_c3 test/base, median (10-90 %)    Nd_c2 test/base                 Smax test/base"
+              "                  r_act_min test/base")
         for w, g in m.groupby("w"):
             c2 = q(g['Nd_c2_t'] / g['Nd_c2_b']) if {'Nd_c2_t', 'Nd_c2_b'} <= set(g) else '-'
             sm = q(g['Smax_pct_t'] / g['Smax_pct_b']) if 'Smax_pct_t' in g else '-'
-            print(f"   {w:4.2f}   {q(g['Nd_c3_t'] / g['Nd_c3_b']):32s}   {c2:30s}  {sm}")
+            ra = q(g['r_act_min_nm_t'] / g['r_act_min_nm_b']) if {'r_act_min_nm_t', 'r_act_min_nm_b'} <= set(g) else '-'
+            print(f"   {w:4.2f}   {q(g['Nd_c3_t'] / g['Nd_c3_b']):32s}   {c2:30s}  {sm:30s}  {ra}")
         row = dict(site=site, hours=hrs, N_tail=T["N_tail_cm3"].median() if "N_tail_cm3" in T else np.nan,
                    N_coarse=T["N_coarse_cm3"].median() if "N_coarse_cm3" in T else np.nan)
         for wt in ("pdf", "flux"):

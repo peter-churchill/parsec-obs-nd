@@ -74,6 +74,7 @@ CAMS_REGIONS = {  # same boxes as cams_download.REGIONS (not imported, to avoid 
     "lasic": ["lasic", "lasic_cloudnet"],
 }
 CAMS_REGIONS["sgp_bnf"].append("hi-scale_aircraft")
+CAMS_REGIONS["activate"] = ["activate_aircraft"]
 ARM_GROUP = {"ena": "ena", "ena_cloudnet": "ena", "sgp": "sgp", "sgp_cloudnet": "sgp",
              "lasic": "lasic", "lasic_cloudnet": "lasic", "epcape_pier": "epcape",
              "epcape_soledad": "epcape", "bankhead": "bankhead"}

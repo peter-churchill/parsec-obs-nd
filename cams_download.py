@@ -64,11 +64,26 @@ REGIONS = {
     "europe": ((80.5, -11.0, 36.0, 28.5),
                ["puijo", "pallas", "kenttarova", "zeppelin", "ny-alesund", "hyytiala", "mace-head", "cabauw",
                 "melpitz", "palaiseau", "bucharest", "granada", "schneefernerhaus", "norunda"]),
-    "sgp_bnf": ((37.5, -98.5, 33.5, -86.5), ["sgp", "sgp_cloudnet", "bankhead"]),
+    "sgp_bnf": ((37.5, -98.5, 33.5, -86.5), ["sgp", "sgp_cloudnet", "bankhead", "hi-scale_aircraft"]),
     "epcape": ((33.75, -118.0, 32.0, -116.5), ["epcape_pier", "epcape_soledad"]),
-    "ena": ((40.0, -29.0, 38.25, -27.0), ["ena", "ena_cloudnet"]),
+    "ena": ((40.0, -29.0, 38.25, -27.0), ["ena", "ena_cloudnet", "ace-ena_aircraft"]),
     "lasic": ((-7.0, -15.25, -8.75, -13.5), ["lasic", "lasic_cloudnet"]),
+    # ACTIVATE (NASA Langley flights off the US east coast); build_composition reads the point SITE_COORDS gives
+    "activate": ((38.5, -76.5, 32.5, -70.5), ["activate_aircraft"]),
 }
+
+
+def days_in(files):
+    """Dates already held by existing CAMS files of one region and month."""
+    have = set()
+    for f in files:
+        try:
+            with xr.open_dataset(f) as d:
+                t = d["valid_time"] if "valid_time" in d else d["time"]
+                have |= set(pd.DatetimeIndex(t.values).normalize())
+        except Exception:                                                        # noqa: BLE001
+            pass
+    return have
 
 
 def site_levels(alt_m, depth_hpa=200, below_hpa=30):
@@ -114,6 +129,14 @@ def plan(mode, last_month, sites_filter=None):
                 by_month[d.strftime("%Y-%m")].append(d.strftime("%Y-%m-%d"))
             for m, dl in sorted(by_month.items()):
                 out = os.path.join(HERE, "data", "cams", region, f"eac4_{region}_{m}.nc")
+                import glob
+                old = sorted(glob.glob(os.path.join(HERE, "data", "cams", region, f"eac4_{region}_{m}*.nc")))
+                if old:                       # month already downloaded for other sites: request only missing days
+                    have = days_in(old)
+                    dl = [d for d in dl if pd.Timestamp(d) not in have]
+                    if not dl:
+                        continue
+                    out = os.path.join(HERE, "data", "cams", region, f"eac4_{region}_{m}_add{len(old)}.nc")
                 jobs.append((region, m, dict(base, date=dl, time=TIMES), out, "cams-global-reanalysis-eac4"))
             n = len(by_month)
         else:

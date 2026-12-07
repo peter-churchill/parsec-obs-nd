@@ -108,7 +108,7 @@ def start_state(exe, T_cb, p_cb, rh0, es_formula=1, gas_constants_set=1):
     return tuple(v)
 
 
-def write_inputs(wd, tmpl, modes, massfrac, T_start, p_start, w, rh0, depth_below, cloud_depth, cfg):
+def write_inputs(wd, tmpl, modes, massfrac, T_start, p_start, w, rh0, depth_below, cloud_depth, cfg, tfactor=1.0):
     inp = os.path.join(wd, "inputs")
     if not os.path.isdir(inp):
         shutil.copytree(tmpl, inp)          # once per scratch dir: defaults/, .dat files
@@ -121,7 +121,7 @@ def write_inputs(wd, tmpl, modes, massfrac, T_start, p_start, w, rh0, depth_belo
     dev = _set(dev, "variable_timestep", CONFIGS[cfg]["variable_timestep"])
     open(os.path.join(inp, "namelist_developer.in"), "w").write(dev)
 
-    tlim = (depth_below + cloud_depth + 20.0) / w * 1.5 + 120.0
+    tlim = ((depth_below + cloud_depth + 20.0) / w * 1.5 + 120.0) * tfactor
     uv = open(os.path.join(tmpl, "namelist_UserVars.in")).read()
     for k, v in dict(time_limit=f"{tlim:.0f}", na=CONFIGS[cfg]["na"], nat=1,
                      initial_temperature=f"{T_start:.5f}", initial_pressure=f"{p_start:.3f}",
@@ -212,6 +212,13 @@ def main():
     ap.add_argument("--cloud-depth", type=float, default=150.0, help="m above cloud base where the run ends")
     ap.add_argument("--subsample", type=int, default=1, help="every n-th hour (test runs)")
     ap.add_argument("--keep-workdir", action="store_true", help="debug: keep the scratch dir")
+    ap.add_argument("--rerun", action="store_true",
+                    help="rerun only the runs of <outdir>/<site>/chunk_*.csv that failed or had no supersaturation "
+                         "peak: those stopped by the depth limit with --rerun-depth, the others (cloud base not "
+                         "reached, time limit) with --rerun-time-factor x the time limit. Writes chunk_rerun_*.csv, "
+                         "which sorts after the chunks, so readers that keep the last row per (hour, w) use it.")
+    ap.add_argument("--rerun-depth", type=float, default=1000.0, help="m; cloud depth for runs stopped by the depth limit")
+    ap.add_argument("--rerun-time-factor", type=float, default=10.0, help="time-limit factor for the other reruns")
     a = ap.parse_args()
 
     ds = xr.open_dataset(a.inputs)
@@ -227,6 +234,23 @@ def main():
     sel = pos[mh[keep]].to_numpy()                     # parcel-input index of each fitted hour
     mrow = np.flatnonzero(keep)                        # row in the modes file
     sel, mrow = sel[::max(1, a.subsample)], mrow[::max(1, a.subsample)]
+    todo = None
+    if a.rerun:                                        # (hour_index -> {w: "depth" | "time"}) from the existing chunks
+        import glob
+        fs = sorted(glob.glob(os.path.join(a.outdir, site, "chunk_[0-9]*.csv")))
+        if not fs:
+            sys.exit(f"--rerun: no chunk files in {os.path.join(a.outdir, site)}")
+        old = pd.concat([pd.read_csv(f) for f in fs], ignore_index=True)
+        bad = old[(old["status"] != "ok") | (old["smax_is_peak"] != 1)]
+        bad = bad[~bad["status"].isin(["no_fit", "no_composition"])]
+        todo = {}
+        for _, r in bad.iterrows():
+            how = "depth" if str(r.get("stop_reason", "")).startswith("depth limit") else "time"
+            todo.setdefault(int(r["hour_index"]), {})[float(r["w"])] = how
+        k = np.isin(sel, list(todo))
+        sel, mrow = sel[k], mrow[k]
+        print(f"{site}: rerun of {len(bad)} runs in {len(todo)} hours "
+              f"({sum(v == 'depth' for d in todo.values() for v in d.values())} deeper cloud, rest longer time limit)")
     nh = len(sel)
     ntask = math.ceil(nh / a.chunk_hours)
     if a.print_ntasks:
@@ -249,7 +273,7 @@ def main():
         h1 = min(h1, h0 + a.max_hours)
     outdir = os.path.join(a.outdir, site)
     os.makedirs(outdir, exist_ok=True)
-    out_csv = os.path.join(outdir, f"chunk_{a.task:05d}.csv")
+    out_csv = os.path.join(outdir, f"chunk_{'rerun_' if a.rerun else ''}{a.task:05d}.csv")
     wd = tempfile.mkdtemp(prefix=f"parsec1_{site}_{a.task}_", dir=os.environ.get("TMPDIR", "/tmp"))
     print(f"{site}: hours {h0}-{h1 - 1} of {nh}, {len(a.w_grid)} updrafts each, config {a.config}, scratch {wd}",
           flush=True)
@@ -278,12 +302,16 @@ def main():
                 except Exception as ex:
                     why = f"start_state: {ex}"[:200]
             if why:
-                rows += [dict(base, w=w, status=why) for w in a.w_grid]
+                rows += [dict(base, w=w, status=why) for w in (sorted(todo[ih]) if todo is not None else a.w_grid)]
                 continue
             # cloud-base number concentrations -> start (denser air), radius in um
             modes = [(N[j] * 1e6 * f, D[j] / 2000.0, S[j]) for j in np.flatnonzero(ok)]
-            for w in a.w_grid:
-                tlim = write_inputs(wd, tmpl, modes, mf, T_s, p_s, w, a.rh0, dz, a.cloud_depth, a.config)
+            wlist = sorted(todo[ih]) if todo is not None else a.w_grid
+            for w in wlist:
+                how = todo[ih][w] if todo is not None else ""
+                depth = a.rerun_depth if how == "depth" else a.cloud_depth
+                tfac = a.rerun_time_factor if how == "time" else 1.0
+                tlim = write_inputs(wd, tmpl, modes, mf, T_s, p_s, w, a.rh0, dz, depth, a.config, tfactor=tfac)
                 rc, err, wall = run_one(exe, wd, timeout=max(600, 20 * tlim))
                 r = read_outputs(os.path.join(wd, "outputs"))
                 status = "ok"
@@ -292,9 +320,9 @@ def main():
                 elif "NUMERICAL FAILURE" in r.get("stop_reason", ""):
                     status = "numerical_failure"
                 rows.append(dict(base, w=w, status=status, T_start=T_s, p_start=p_s, depth_below_base_m=dz,
-                                 aerosol_factor=f, wall_s=round(wall, 2),
+                                 aerosol_factor=f, wall_s=round(wall, 2), rerun=how, cloud_depth_m=depth,
                                  err=err.replace("\n", " ") if status != "ok" else "", **r))
-            last = rows[-len(a.w_grid):]
+            last = rows[-len(wlist):]
             af = [x.get("AF_ac1", np.nan) for x in last]
             print(f"  {hour:%Y-%m-%d %H:%M}  N={base['N_input_cm3']:7.1f} cm-3  {base['n_modes']} modes"
                   f"  AF(AC1) {np.nanmin(af):.2f}-{np.nanmax(af):.2f}"

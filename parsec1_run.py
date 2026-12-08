@@ -242,7 +242,7 @@ def main():
             sys.exit(f"--rerun: no chunk files in {os.path.join(a.outdir, site)}")
         old = pd.concat([pd.read_csv(f) for f in fs], ignore_index=True)
         bad = old[(old["status"] != "ok") | (old["smax_is_peak"] != 1)]
-        bad = bad[~bad["status"].isin(["no_fit", "no_composition"])]
+        bad = bad[~bad["status"].isin(["no_fit", "no_composition", "placeholder_thermo", "placeholder_composition"])]
         todo = {}
         for _, r in bad.iterrows():
             how = "depth" if str(r.get("stop_reason", "")).startswith("depth limit") else "time"
@@ -293,7 +293,11 @@ def main():
                         comp_source=str(ds["comp_source"].values[ih]),
                         thermo_source=str(ds["thermo_source"].values[ih]))
             mf = massfrac7(ds["massfrac"].values[ih])
-            why = "no_fit" if not ok.any() else ("no_composition" if mf is None else "")
+            tsrc, csrc = str(ds["thermo_source"].values[ih]), str(ds["comp_source"].values[ih])
+            why = ("no_fit" if not ok.any() else "no_composition" if mf is None
+                   else "placeholder_thermo" if "placeholder" in tsrc            # no measured cloud-base T/p
+                   else "placeholder_composition" if "placeholder" in csrc       # no measured or CAMS composition
+                   else "")
             if not why:
                 try:
                     T_s, p_s, dz, f = start_state(sse, T0, P0, a.rh0)

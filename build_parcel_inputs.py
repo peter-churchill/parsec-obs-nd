@@ -199,6 +199,7 @@ def build_site(name, root, outdir, dmin_max, dmax_min):
                "built_file": cfg["built"], "pnsd_source": f"{cfg['pnsd'][0]}:{cfg['pnsd'][1]}",
                "screens": "cloud_frac>=0.5; base<=2000 m; top<=3000 m; NDROP err/Nd<=0.5",
                "coverage": f"spectrum reaches <= {dmin_max} nm and >= {dmax_min} nm",
+               "pnsd_truncated_nm": float(dmin_max) if dmin_max > 20.0 else 0.0,
                "n_screened_hours": n_screen,
                "created": datetime.now(timezone.utc).isoformat(timespec="seconds")})
     os.makedirs(outdir, exist_ok=True)
@@ -224,7 +225,8 @@ def main():
     if not a.root:
         ap.error("give --root or set OBS_REPO to the observation repo (the one with results/ and pnsd_tools.py)")
     for s in (sorted(SITES) if a.all else a.sites):
-        build_site(s, a.root, a.outdir, a.dmin_max, a.dmax_min)
+        dmin = SITES[s].get("dmin_max", a.dmin_max)          # aircraft with UHSAS only: relaxed in sites.py
+        build_site(s, a.root, a.outdir, max(dmin, a.dmin_max), a.dmax_min)
 
 
 if __name__ == "__main__":

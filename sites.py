@@ -87,6 +87,28 @@ SITES = {
                               pnsd=("built", "results/aircraft/hi-scale_aircraft_mergedaerosolsd.nc")),
     "activate_aircraft": dict(kind="aircraft", regime="Marine", built="results/aircraft/activate_aircraft.nc",
                               pnsd=("built", "results/aircraft/activate_aircraft.nc")),
+    # spectra starting at <= 20 nm (merged SD, FIMS, SMPS+LAS)
+    "cacti_aircraft":    dict(kind="aircraft", regime="Continental",
+                              built="results/aircraft/cacti_aircraft_mergedaerosolsd.nc",
+                              pnsd=("built", "results/aircraft/cacti_aircraft_mergedaerosolsd.nc")),
+    "goamazon_aircraft": dict(kind="aircraft", regime="Continental", built="results/aircraft/goamazon_aircraft_fims.nc",
+                              pnsd=("built", "results/aircraft/goamazon_aircraft_fims.nc")),   # UHSAS reads ~6x low
+    "camp2ex_aircraft":  dict(kind="aircraft", regime="Marine", built="results/aircraft/camp2ex_aircraft.nc",
+                              pnsd=("built", "results/aircraft/camp2ex_aircraft.nc")),
+    "naames_aircraft":   dict(kind="aircraft", regime="Marine", built="results/aircraft/naames_aircraft.nc",
+                              pnsd=("built", "results/aircraft/naames_aircraft.nc")),
+    "oracles_aircraft":  dict(kind="aircraft", regime="Marine", built="results/aircraft/oracles_aircraft.nc",
+                              pnsd=("built", "results/aircraft/oracles_aircraft.nc")),
+    # UHSAS only (spectrum starts at 60-80 nm): dmin_max relaxed, so the Aitken mode is missing from the input
+    # (flagged by the inputs attribute pnsd_truncated_nm). VOCALS (PCASP, 127 nm) and ACME-V PCASP (95 nm) left out.
+    "acapex_aircraft":   dict(kind="aircraft", regime="Marine", built="results/aircraft/acapex_aircraft_uhsas.nc",
+                              pnsd=("built", "results/aircraft/acapex_aircraft_uhsas.nc"), dmin_max=80.0),
+    "acme-v_aircraft":   dict(kind="aircraft", regime="Arctic", built="results/aircraft/acme-v_aircraft_uhsas.nc",
+                              pnsd=("built", "results/aircraft/acme-v_aircraft_uhsas.nc"), dmin_max=80.0),
+    "cset_aircraft":     dict(kind="aircraft", regime="Marine", built="results/aircraft/cset_aircraft.nc",
+                              pnsd=("built", "results/aircraft/cset_aircraft.nc"), dmin_max=80.0),
+    "socrates_aircraft": dict(kind="aircraft", regime="Marine", built="results/aircraft/socrates_aircraft.nc",
+                              pnsd=("built", "results/aircraft/socrates_aircraft.nc"), dmin_max=80.0),
 }
 
 # Stations: sites that share an aerosol record (same spectra; the Cloudnet variants of the ARM sites, Kenttarova
@@ -125,6 +147,12 @@ SITE_COORDS = {
     # over SGP, ACTIVATE off the US east coast (no CAMS region yet: AMS hours only, CAMS parts set to 0)
     "ace-ena_aircraft": (39.092, -28.026, 30), "hi-scale_aircraft": (36.605, -97.486, 315),
     "activate_aircraft": (35.5, -73.5, 0),
+    # the other campaigns: centre of the flights (CAMS is read at each pass's own position where available;
+    # this point is the fallback and sets the pressure levels downloaded)
+    "cacti_aircraft": (-32.4, -64.6, 1000), "goamazon_aircraft": (-3.2, -60.0, 50),
+    "camp2ex_aircraft": (13.7, 122.0, 0), "naames_aircraft": (47.0, -57.0, 0), "oracles_aircraft": (-7.3, -1.9, 0),
+    "acapex_aircraft": (37.0, -123.3, 0), "acme-v_aircraft": (70.2, -152.9, 0), "cset_aircraft": (31.5, -139.2, 0),
+    "socrates_aircraft": (-51.9, 148.6, 0),
 }
 
 # PARSEC mass-fraction order (8 columns in the Stockholm fork):

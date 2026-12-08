@@ -70,6 +70,16 @@ REGIONS = {
     "lasic": ((-7.0, -15.25, -8.75, -13.5), ["lasic", "lasic_cloudnet"]),
     # ACTIVATE (NASA Langley flights off the US east coast); build_composition reads the point SITE_COORDS gives
     "activate": ((38.5, -76.5, 32.5, -70.5), ["activate_aircraft"]),
+    # the other aircraft campaigns: boxes around all their cloud passes (+ >= 0.75 deg)
+    "cacti": ((-31.0, -66.0, -34.0, -63.25), ["cacti_aircraft"]),
+    "goamazon": ((-1.9, -61.4, -4.5, -58.6), ["goamazon_aircraft"]),
+    "camp2ex": ((21.5, 115.75, 6.0, 128.25), ["camp2ex_aircraft"]),
+    "naames": ((58.5, -77.25, 35.75, -36.75), ["naames_aircraft"]),
+    "oracles": ((1.25, -15.0, -15.75, 11.25), ["oracles_aircraft"]),
+    "acapex": ((40.0, -127.25, 34.0, -119.25), ["acapex_aircraft"]),
+    "acme-v": ((72.25, -158.25, 67.75, -147.5), ["acme-v_aircraft"]),
+    "cset": ((44.0, -157.0, 19.0, -121.5), ["cset_aircraft"]),
+    "socrates": ((-41.75, 134.25, -62.0, 163.0), ["socrates_aircraft"]),
 }
 
 
@@ -100,6 +110,17 @@ def cloud_hours(site):
         return pd.DatetimeIndex(ds["hour"].values)
 
 
+def pass_levels(site):
+    """Aircraft: the pressure levels spanned by the passes' cloud-base pressure (P0), +- 60 hPa."""
+    p = os.path.join(HERE, "inputs", f"{site}_parcel_inputs.nc")
+    with xr.open_dataset(p) as ds:
+        if "pass_lat" not in ds or "P0" not in ds:
+            return set()
+        P = ds["P0"].values.astype(float) / 100.0
+    P = P[np.isfinite(P)]
+    return {q for q in PLEVS if P.size and P.min() - 60 <= q <= P.max() + 60}
+
+
 def plan(mode, last_month, sites_filter=None):
     """List of (region, key, request, outfile) and per-region notes."""
     last = pd.Period(last_month, "M")
@@ -112,7 +133,7 @@ def plan(mode, last_month, sites_filter=None):
             if h is None:
                 continue
             used.append(s)
-            levels |= set(site_levels(SITE_COORDS[s][2]))
+            levels |= set(site_levels(SITE_COORDS[s][2])) | pass_levels(s)
             for d in h.normalize().unique():
                 if pd.Period(d, "M") > last:
                     beyond[s] += 1

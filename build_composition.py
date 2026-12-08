@@ -75,6 +75,8 @@ CAMS_REGIONS = {  # same boxes as cams_download.REGIONS (not imported, to avoid 
 }
 CAMS_REGIONS["sgp_bnf"].append("hi-scale_aircraft")
 CAMS_REGIONS["activate"] = ["activate_aircraft"]
+for _c in ("cacti", "goamazon", "camp2ex", "naames", "oracles", "acapex", "acme-v", "cset", "socrates"):
+    CAMS_REGIONS[_c] = [f"{_c}_aircraft"]
 ARM_GROUP = {"ena": "ena", "ena_cloudnet": "ena", "sgp": "sgp", "sgp_cloudnet": "sgp",
              "lasic": "lasic", "lasic_cloudnet": "lasic", "epcape_pier": "epcape",
              "epcape_soledad": "epcape", "bankhead": "bankhead"}
@@ -442,6 +444,51 @@ def load_cams(site):
     return out
 
 
+def cams_track(site, hours, lats, lons, p_hpa, min_frac=0.05, tol=pd.Timedelta("2h")):
+    """Aircraft: 3-hourly CAMS (ug m-3) at each pass's own time, grid point and the valid pressure level nearest
+    its cloud-base pressure (same underground-level rule as _cams_point). NaN rows where no file covers a pass."""
+    region = next((r for r, m in CAMS_REGIONS.items() if site in m), None)
+    files = sorted(glob.glob(os.path.join(HERE, f"data/cams/{region}/eac4_{region}_*.nc")))
+    res = pd.DataFrame(np.nan, index=hours, columns=list(CAMS_MAP) + ["level_used"])
+    for f in files:
+        with xr.open_dataset(f) as ds:
+            tname = "valid_time" if "valid_time" in ds.dims else "time"
+            t = pd.DatetimeIndex(ds[tname].values)
+            sel = np.flatnonzero(res["so4"].isna().values & (hours >= t.min() - tol) & (hours <= t.max() + tol))
+            if not len(sel):
+                continue
+            lon360 = float(ds["longitude"].max()) > 180
+            li = xr.DataArray(lons[sel] % 360 if lon360 else lons[sel], dims="pass")
+            p = ds.sel({tname: xr.DataArray(hours[sel], dims="pass"), "latitude": xr.DataArray(lats[sel], dims="pass"),
+                        "longitude": li}, method="nearest")
+            dt = np.abs(pd.DatetimeIndex(p[tname].values) - hours[sel])
+            levs = p["pressure_level"].values.astype(float)
+            cols = {}
+            for k, vs in CAMS_MAP.items():
+                have = [v for v in vs if v in p]
+                if have:
+                    a = sum(p[v] for v in have)
+                    for d in [d for d in a.dims if d not in ("pass", "pressure_level")]:
+                        a = a.isel({d: 0})
+                    cols[k] = a.transpose("pass", "pressure_level").values.astype(float)
+        if not cols:
+            continue
+        tot = np.nansum(np.stack(list(cols.values())), axis=0)                        # (pass, level)
+        ok = np.isfinite(tot) & (tot > min_frac * np.nanmax(tot, axis=1, keepdims=True)) & (tot > 0)
+        rows = np.arange(len(sel))
+        dist = np.abs(levs[None, :] - np.nan_to_num(p_hpa[sel], nan=950.0)[:, None])
+        dist = np.where(ok, dist, np.inf)
+        pick = np.argmin(dist, axis=1)
+        good = np.isfinite(dist[rows, pick]) & (dt <= tol)
+        lev = levs[pick]
+        z = 44330.8 * (1 - (lev / 1013.25) ** 0.190263)
+        rho = lev * 100.0 / (287.05 * (288.15 - 0.0065 * z))
+        for k, v in cols.items():
+            res.iloc[sel[good], res.columns.get_loc(k)] = (v[rows, pick] * rho * 1e9)[good]
+        res.iloc[sel[good], res.columns.get_loc("level_used")] = lev[good]
+    return res
+
+
 def cams_for_hours(cams, hours):
     """CAMS (ug m-3) per hour and its source tag: 3-hourly within 2 h > monthly mean > calendar-month mean."""
     cols = list(CAMS_MAP)
@@ -544,6 +591,14 @@ def build_site(site, dry_run=False, ccn_tier=False, ccn_ss=0.3, cams_only=False,
     bc = e_bc if bc is None else (bc if e_bc is None else bc.combine_first(e_bc))
 
     cams, ctag = cams_for_hours(load_cams(site), hours)
+    if "pass_lat" in ds and "pass_lon" in ds:          # aircraft: CAMS at each pass's position and level instead
+        tr = cams_track(site, hours, ds["pass_lat"].values.astype(float), ds["pass_lon"].values.astype(float),
+                        ds["P0"].values.astype(float) / 100.0)
+        m = tr[list(CAMS_MAP)].notna().all(axis=1).values
+        cams.loc[m, list(CAMS_MAP)] = tr.loc[m, list(CAMS_MAP)].values
+        ctag = ctag.copy()
+        ctag[m] = "cams3h_track"
+        print(f"   CAMS at the pass positions for {m.sum()} of {len(m)} passes")
     nan = pd.Series(np.nan, index=hours)
     A = acsm if acsm is not None else pd.DataFrame({k: nan for k in ARM_ACSM_VARS})
     F = filt if filt is not None else pd.DataFrame({k: nan for k in ("so4", "nh4", "na")})

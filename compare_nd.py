@@ -23,6 +23,7 @@ Examples
 --------
 python compare_nd.py
 python compare_nd.py --sites ena sgp --skip-weighting
+python compare_nd.py --rundir runs_v1 --resdir results_v1 --criterion 2     # PARSEC v1.0.0, AC5
 """
 import netCDF4  # noqa: F401  first, before numpy/stdlib extensions: else Python intermittently aborts (heap corruption) when netCDF4 loads later
 import argparse
@@ -101,7 +102,7 @@ def run_weighting(site, a):
         for wt in ("pdf", "flux"):
             out = os.path.join(RES, f"{site}_parcel_nd_{tag}_{wt}.nc")
             cmd = [sys.executable, os.path.join(HERE, "weight_updrafts.py"), "--site", site, "--rundir", a.rundir,
-                   "--weighting", wt, "--out", out] + args
+                   "--weighting", wt, "--criterion", str(a.criterion), "--out", out] + args
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode != 0:
                 print(f"  {site} {tag} {wt}: failed: {(r.stderr or r.stdout).strip().splitlines()[-1][:150]}")
@@ -168,7 +169,7 @@ def summarise(t, by):
 
 
 def zeppelin_activation(a):
-    act = os.path.join(RES, "zeppelin_activation.nc")
+    act = os.path.join(HERE, "results", "zeppelin_activation.nc")      # observations: always in results/
     files = sorted(glob.glob(os.path.join(a.rundir, "zeppelin", "chunk_*.csv")))
     if not (os.path.exists(act) and files):
         return
@@ -316,6 +317,7 @@ def site_scatter(t, weighting="flux", colour_by="none", outdir=None):
 
 
 def main():
+    global RES
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sites", nargs="*")
     ap.add_argument("--rundir", default=os.path.join(HERE, "runs"))
@@ -327,7 +329,13 @@ def main():
     ap.add_argument("--screen", action="store_true",
                     help=f"summaries and plots only from hours passing the physical-bounds screen "
                          f"(Nd_obs/N100 <= {AF_OBS_MAX:g} and Nd_obs <= Ntot); the hourly CSV keeps all hours with phys_ok")
+    ap.add_argument("--resdir", default=os.path.join(HERE, "results"),
+                    help="where results go (default results/); e.g. results_v1 for the PARSEC v1.0.0 runs")
+    ap.add_argument("--criterion", type=int, default=3, choices=[1, 2, 3, 4],
+                    help="activation criterion of the runs (parsec_run numbering): 3 = past critical radius "
+                         "(v1.0.0 AC1), 2 = critical supersaturation below Smax (v1.0.0 AC5)")
     a = ap.parse_args()
+    RES = os.path.abspath(a.resdir)
     if a.scatter_only:
         t = pd.read_csv(os.path.join(RES, "nd_comparison_hours.csv"))
         if a.sites:

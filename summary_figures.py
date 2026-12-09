@@ -43,7 +43,10 @@ NAMES = {"ace-ena": "ACE-ENA", "hi-scale": "HI-SCALE", "activate": "ACTIVATE", "
          "kenttarova": "Kenttärova", "hyytiala": "Hyytiälä", "puijo": "Puijo", "pallas": "Pallas",
          "zeppelin": "Zeppelin", "norunda": "Norunda", "palaiseau": "Palaiseau", "cabauw": "Cabauw",
          "granada": "Granada", "bucharest": "Bucharest", "melpitz": "Melpitz", "bankhead": "Bankhead"}
-TRUNCATED = {"acapex", "acme-v", "cset", "socrates"}          # UHSAS only: spectrum starts at 60-80 nm
+TRUNCATED = {"acapex", "acme-v", "cset", "socrates"}
+# boxplot orientation: "orientation" from Matplotlib 3.10, "vert" before (deprecated in 3.11)
+HORIZONTAL = ({"orientation": "horizontal"} if tuple(int(v) for v in matplotlib.__version__.split(".")[:2]) >= (3, 10)
+              else {"vert": False})          # UHSAS only: spectrum starts at 60-80 nm
 
 
 def pretty(site):
@@ -107,7 +110,7 @@ def fig_ratio_by_site(t, weighting, min_n=5):
     for site in rows:
         r = t.loc[t["site"] == site, "ratio"].to_numpy()
         c = colour_of.get(s.loc[site, "method"], "0.4")
-        ax.boxplot([r], positions=[y[site]], vert=False, widths=0.62, whis=(5, 95), showfliers=False,
+        ax.boxplot([r], positions=[y[site]], **HORIZONTAL, widths=0.62, whis=(5, 95), showfliers=False,
                    patch_artist=True, manage_ticks=False,
                    boxprops=dict(facecolor=c, alpha=0.35, edgecolor=c, linewidth=0.8),
                    whiskerprops=dict(color=c, linewidth=0.8), capprops=dict(color=c, linewidth=0.8),

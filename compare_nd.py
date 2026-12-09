@@ -400,7 +400,8 @@ def main():
     plot(t, figdir)
     for wt in ("flux", "pdf"):
         site_scatter(t, wt, a.colour_by, outdir=figdir)
-    print(f"-> results/nd_comparison_hours.csv, results/nd_comparison_summary{suffix}.csv")
+    print(f"-> {os.path.relpath(RES, HERE)}/nd_comparison_hours.csv, "
+          f"{os.path.relpath(RES, HERE)}/nd_comparison_summary{suffix}.csv")
 
 
 if __name__ == "__main__":

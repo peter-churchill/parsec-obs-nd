@@ -105,7 +105,7 @@ def fig_ratio_by_site(t, weighting, min_n=5):
     y = {site: ypos[site] + gap[site] for site in rows}
     height = 0.19 * (len(rows) + len(groups)) + 0.9
     fig, (ax, axr) = plt.subplots(1, 2, figsize=(7.2, height), sharey=True,
-                                  gridspec_kw={"width_ratios": [3.2, 1], "wspace": 0.06})
+                                  gridspec_kw={"width_ratios": [3.2, 1], "wspace": 0.09})
     colour_of = {k: c for k, _, c in METHODS}
     for site in rows:
         r = t.loc[t["site"] == site, "ratio"].to_numpy()
@@ -122,7 +122,7 @@ def fig_ratio_by_site(t, weighting, min_n=5):
     hi = max(np.percentile(t.loc[t["site"] == x, "ratio"], 95) for x in rows)
     lo, hi = min(lo, 0.5) / 1.6, max(hi, 2) * 1.25
     ax.set_xlim(lo, hi)
-    ticks = [v for v in NICE if lo <= v <= hi]
+    ticks = [v for v in NICE if lo * 1.3 <= v <= hi / 1.5]     # keep labels clear of the panel edges
     log_ticks(ax, "x", ticks, [f"{v:g}" for v in ticks])
     ax.set_yticks([y[site] for site in rows])
     ax.set_yticklabels([f"{pretty(site)}  ({s.loc[site, 'n']})" for site in rows])

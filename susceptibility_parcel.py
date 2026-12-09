@@ -42,6 +42,7 @@ python susceptibility_parcel.py --sites ena sgp hyytiala --n-boot 50
 python susceptibility_parcel.py --split coupling --n-boot 200
 python susceptibility_parcel.py --split temperature --n-boot 200
 python susceptibility_parcel.py --by station --n-boot 200      # pool sites.STATIONS (e.g. SGP = NDROP + Cloudnet)
+python susceptibility_parcel.py --rundir runs_v1 --resdir results_v1 --dact-col r_act_ac5_nm --n-boot 200   # v1.0.0
 """
 import netCDF4  # noqa: F401  first, before numpy/stdlib extensions: else Python intermittently aborts (heap corruption) when netCDF4 loads later
 import argparse
@@ -59,6 +60,8 @@ sys.path.insert(0, HERE)
 from sites import SITES, STATIONS, station_of  # noqa: E402
 
 OUT = os.path.join(HERE, "results", "susceptibility_parcel")
+RES = os.path.join(HERE, "results")      # where compare_nd.py wrote <site>_parcel_nd_obs_<weighting>.nc (--resdir)
+DACT_COL = "r_act_min_nm"                # run column with the activation radius (--dact-col)
 HOURS = None            # {site: DatetimeIndex} from --hours-file
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
@@ -66,7 +69,8 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 def load_built(site, obs_repo):
     p = os.path.join(obs_repo, SITES[site]["built"])
     with xr.open_dataset(p) as ds:
-        t = pd.DatetimeIndex(ds["time"].values).floor("h")
+        # stations: hourly; aircraft: one row per cloud pass, matched on the pass time to the second
+        t = pd.DatetimeIndex(ds["time"].values).floor("s" if SITES[site]["kind"] == "aircraft" else "h")
         ccn = ds["CCN"].values.astype(float)
         diam = ds["diameter"].values.astype(float)
     df = pd.DataFrame(ccn, index=t)
@@ -82,7 +86,10 @@ def parcel_dact(site, wt, rundir, hours):
         return pd.Series(np.nan, index=hours)
     df = pd.concat([pd.read_csv(f, parse_dates=["hour"]) for f in files], ignore_index=True)
     df = df[df["status"] == "ok"].drop_duplicates(["hour", "w"], keep="last")
-    r = df.pivot_table(index="hour", columns="w", values="r_act_min_nm")
+    if DACT_COL not in df:
+        print(f"{site}: no column {DACT_COL} in the runs; activation diameter left empty")
+        return pd.Series(np.nan, index=hours)
+    r = df.pivot_table(index="hour", columns="w", values=DACT_COL)
     wgrid = r.columns.to_numpy(float)
     with xr.open_dataset(wf) as d:
         wh = pd.DatetimeIndex(d["hour"].values)
@@ -133,7 +140,7 @@ def n_above_at(ccn, diam, dvals):
 
 def gather(site, a, group=None):
     """Matched hours of one site: N(>D) matrix, observed and parcel Nd, parcel activation diameters."""
-    nd_files = {wt: os.path.join(HERE, "results", f"{site}_parcel_nd_obs_{wt}.nc") for wt in ("pdf", "flux")}
+    nd_files = {wt: os.path.join(RES, f"{site}_parcel_nd_obs_{wt}.nc") for wt in ("pdf", "flux")}
     if not all(os.path.exists(f) for f in nd_files.values()):
         print(f"{site}: no weighted parcel results (run compare_nd.py first)")
         return None
@@ -313,7 +320,8 @@ def plots(rows, profs):
     fig.savefig(os.path.join(OUT, "profiles.png"), dpi=140)
 
     comparison_figures(pd.DataFrame(rows), OUT)
-    print(f"-> {os.path.relpath(OUT, HERE)}/profiles.png, s_at_ddelta.png, ddelta_vs_dact.png, ddelta_vs_ntot.png")
+    print(f"-> {os.path.relpath(OUT, HERE)}/profiles.png, s_at_ddelta.png, ddelta_vs_dact.png, ddelta_vs_ntot.png, "
+          f"s_at_ddelta_vs_ntot.png")
 
 
 REGIME_COLOURS = {"Marine": "#1f77b4", "Boreal": "#2ca02c", "Arctic": "#9467bd", "Continental": "#d62728"}
@@ -441,6 +449,21 @@ def comparison_figures(t, out):
     axs[0].set_ylabel("closure diameter D$_\\Delta$ (nm)")
     finish(fig, axs, "ddelta_vs_ntot.png", "Closure diameter vs aerosol loading")
 
+    # --- S(D_Delta) vs aerosol loading
+    fig, axs = plt.subplots(1, 2, figsize=(12, 5.8), sharex=True, sharey=True)
+    points(axs[0], x, g("S_Dd_obs"), xe, _err(t, "S_Dd_obs", "S_Dd_obs_lo", "S_Dd_obs_hi"))
+    for k, m, f in (("parcel_pdf", "o", True), ("parcel_flux", "s", False)):
+        points(axs[1], x, g(f"S_Dd_{k}"), xe, _err(t, f"S_Dd_{k}", f"S_Dd_{k}_lo", f"S_Dd_{k}_hi"), m, f, label=f)
+    axs[0].set_title("observed\n" + _spearman(x, g("S_Dd_obs")), fontsize=9)
+    axs[1].set_title("parcel model\n" + _spearman(x, g("S_Dd_parcel_pdf")) + " (pdf)", fontsize=9)
+    for ax in axs:
+        ax.set_xscale("log")
+        ax.axhline(0, color="0.6", lw=0.8)
+        ax.axhline(1, color="0.6", lw=0.8, ls=":")
+        ax.set(xlabel=f"aerosol loading N$_{{tot}}$ (N > {dmin:.0f} nm, cm$^{{-3}}$; median, IQR bars)")
+    axs[0].set_ylabel("S(D$_\\Delta$)")
+    finish(fig, axs, "s_at_ddelta_vs_ntot.png", "Susceptibility at the closure diameter vs aerosol loading")
+
 
 SPLITS = {"coupling": ("coupling", ["coupled", "decoupled", "in-cloud station"]),
           "temperature": ("temp", ["warm (>= 0 C)", "supercooled (-10..0 C)", "cold (< -10 C)"])}
@@ -481,11 +504,17 @@ def split_figure(t, split, path):
 
 
 def main():
-    global OUT
+    global OUT, RES, DACT_COL
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sites", nargs="*")
     ap.add_argument("--obs-repo", default=os.environ.get("OBS_REPO"))
     ap.add_argument("--rundir", default=os.path.join(HERE, "runs"))
+    ap.add_argument("--resdir", default=os.path.join(HERE, "results"),
+                    help="compare_nd.py results to read; output goes to <resdir>/susceptibility_parcel "
+                         "(e.g. --rundir runs_v1 --resdir results_v1 for PARSEC v1.0.0)")
+    ap.add_argument("--dact-col", default="r_act_min_nm",
+                    help="activation radius column of the runs: r_act_min_nm (AC1; the old runs' only one) or "
+                         "r_act_ac5_nm (v1.0.0 AC5, to go with compare_nd.py --criterion 2)")
     ap.add_argument("--n-boot", type=int, default=200)
     ap.add_argument("--split", choices=["none", "coupling", "temperature"], default="none",
                     help="also compute everything per coupling class (|cloud base - LCL| <= 300 m) or per cloud-base "
@@ -500,6 +529,9 @@ def main():
                     help="station: pool the sites of each sites.STATIONS group (same aerosol, different Nd "
                          "method) into one profile; output in results/susceptibility_parcel/stations/")
     a = ap.parse_args()
+    RES = os.path.abspath(a.resdir)
+    DACT_COL = a.dact_col
+    OUT = os.path.join(RES, "susceptibility_parcel")
     global HOURS
     if a.hours_file:
         h = pd.read_csv(a.hours_file, parse_dates=["hour"])
@@ -522,7 +554,7 @@ def main():
     sys.path.insert(0, a.obs_repo)
     import arm_ena_nd_pnsd as aq
     sites = a.sites or sorted({os.path.basename(f).split("_parcel_nd_obs_")[0]
-                               for f in glob.glob(os.path.join(HERE, "results", "*_parcel_nd_obs_pdf.nc"))})
+                               for f in glob.glob(os.path.join(RES, "*_parcel_nd_obs_pdf.nc"))})
     if a.by == "station":
         sites = sorted({s if s in STATIONS else station_of(s) for s in sites})   # --sites takes sites or stations
         OUT = os.path.join(OUT, "stations")

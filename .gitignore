@@ -2,7 +2,9 @@
 inputs/
 data/
 runs/
+runs_*/
 results/
+results_*/
 updrafts/
 logs/
 __pycache__/

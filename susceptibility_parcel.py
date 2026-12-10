@@ -449,8 +449,7 @@ def comparison_figures(t, out):
     for ax in axs:
         ax.set_xscale("log")
         logax(ax, "y")
-        ax.set(ylim=lim, xlabel="aerosol loading N$_{tot}$ (N above the smallest measured size, cm$^{-3}$; "
-                                "median, IQR bars)")
+        ax.set(ylim=lim, xlabel="aerosol number N$_{tot}$ (cm$^{-3}$; median, IQR)")
     axs[0].set_ylabel("closure diameter D$_\\Delta$ (nm)")
     finish(fig, axs, "ddelta_vs_ntot.png", "Closure diameter vs aerosol loading")
 
@@ -465,8 +464,7 @@ def comparison_figures(t, out):
         ax.set_xscale("log")
         ax.axhline(0, color="0.6", lw=0.8)
         ax.axhline(1, color="0.6", lw=0.8, ls=":")
-        ax.set(xlabel="aerosol loading N$_{tot}$ (N above the smallest measured size, cm$^{-3}$; "
-                      "median, IQR bars)")
+        ax.set(xlabel="aerosol number N$_{tot}$ (cm$^{-3}$; median, IQR)")
     axs[0].set_ylabel("S(D$_\\Delta$)")
     finish(fig, axs, "s_at_ddelta_vs_ntot.png", "Susceptibility at the closure diameter vs aerosol loading")
 

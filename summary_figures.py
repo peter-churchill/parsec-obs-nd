@@ -22,6 +22,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.colors import LogNorm
 from matplotlib.ticker import FixedLocator, NullFormatter, NullLocator
 
 HERE = Path(__file__).resolve().parent
@@ -154,12 +155,14 @@ def fig_scatter_by_method(t, weighting):
     outside = int(((t["Nd_obs"] < lim[0]) | (t["Nd_obs"] > lim[1]) |
                    (t["Nd_parcel"] < lim[0]) | (t["Nd_parcel"] > lim[1])).sum())
     print(f"scatter: axes {lim[0]:g}-{lim[1]:g} cm-3; {outside} of {len(t)} hours lie outside (not drawn)")
+    hbs = []
     for ax, (key, label, colour) in zip(axes, present):
         x = t.loc[t["method"] == key, "Nd_obs"].to_numpy()
         yv = t.loc[t["method"] == key, "Nd_parcel"].to_numpy()
         keep = (x >= lim[0]) & (x <= lim[1]) & (yv >= lim[0]) & (yv <= lim[1])
         hb = ax.hexbin(x[keep], yv[keep], xscale="log", yscale="log", gridsize=28, extent=(np.log10(lim[0]), np.log10(lim[1]),
-                       np.log10(lim[0]), np.log10(lim[1])), mincnt=1, bins="log", cmap="viridis", linewidths=0)
+                       np.log10(lim[0]), np.log10(lim[1])), mincnt=1, cmap="viridis", linewidths=0)
+        hbs.append(hb)
         ax.plot(lim, lim, color="0.25", linewidth=0.8)
         r = np.corrcoef(np.log(x), np.log(yv))[0, 1]
         ax.set_title(f"{SHORT[key]}\nn = {len(x)}, r = {r:.2f}", color=colour,
@@ -178,10 +181,13 @@ def fig_scatter_by_method(t, weighting):
         ax.tick_params(labelleft=False)
     axes[0].set_ylabel("Parcel Nd (cm$^{-3}$)")
     fig.supxlabel("Observed Nd (cm$^{-3}$)", fontsize=plt.rcParams["axes.labelsize"], y=0.0)
-    cb = fig.colorbar(hb, ax=list(axes), fraction=0.025, pad=0.015)
+    # one colour scale for every panel (each hexbin would otherwise scale to its own maximum count)
+    cmax = max(float(np.nanmax(h.get_array())) for h in hbs if h.get_array().size)
+    for h in hbs:
+        h.set_norm(LogNorm(vmin=1, vmax=cmax))
+    cb = fig.colorbar(hbs[0], ax=list(axes), fraction=0.025, pad=0.015)
     cb.set_label("Hours or passes per bin")
-    cmax = max(float(np.nanmax(h.get_array())) for h in [hb]) if hb.get_array().size else 10
-    cticks = [c for c in (1, 3, 10, 30, 100, 300, 1000) if c <= cmax]
+    cticks = [c for c in (1, 3, 10, 30, 100, 300, 1000, 3000) if c <= cmax]
     cb.set_ticks(cticks)
     cb.set_ticklabels([str(c) for c in cticks])
     cb.ax.minorticks_off()

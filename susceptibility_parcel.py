@@ -217,11 +217,15 @@ def analyse(g, a, aq, group=None):
         meth = g["method"][order]
         row.update({f"hours_{k}": int((meth == k).sum()) for k in np.unique(meth)})
     i100 = int(np.argmin(np.abs(diam - 100)))
-    ntot = ccn[:, int(np.nanargmin(diam))]                   # N(>smallest diameter) = total number of the spectrum
-    ntot = ntot[np.isfinite(ntot) & (ntot > 0)]
+    # total number: N(>D) at the smallest diameter measured in each hour (the common grid starts at 10 nm, but
+    # many spectra start at 15-20 nm, and the UHSAS-only campaigns at 60-80 nm, where the 10 nm column is empty)
+    okc = np.isfinite(ccn) & (ccn > 0)
+    has = okc.any(axis=1)
+    first = okc.argmax(axis=1)
+    ntot = ccn[np.arange(len(ccn)), first][has]
     if len(ntot):
         row.update(Ntot_median=np.median(ntot), Ntot_q25=np.percentile(ntot, 25), Ntot_q75=np.percentile(ntot, 75),
-                   Ntot_Dmin_nm=float(np.nanmin(diam)),
+                   Ntot_Dmin_nm=float(np.median(diam[first[has]])),
                    N100_median=np.nanmedian(ccn[:, i100]))
     for key in ("obs", "parcel_pdf", "parcel_flux"):
         y = nd[key]
@@ -445,7 +449,8 @@ def comparison_figures(t, out):
     for ax in axs:
         ax.set_xscale("log")
         logax(ax, "y")
-        ax.set(ylim=lim, xlabel=f"aerosol loading N$_{{tot}}$ (N > {dmin:.0f} nm, cm$^{{-3}}$; median, IQR bars)")
+        ax.set(ylim=lim, xlabel="aerosol loading N$_{tot}$ (N above the smallest measured size, cm$^{-3}$; "
+                                "median, IQR bars)")
     axs[0].set_ylabel("closure diameter D$_\\Delta$ (nm)")
     finish(fig, axs, "ddelta_vs_ntot.png", "Closure diameter vs aerosol loading")
 
@@ -460,7 +465,8 @@ def comparison_figures(t, out):
         ax.set_xscale("log")
         ax.axhline(0, color="0.6", lw=0.8)
         ax.axhline(1, color="0.6", lw=0.8, ls=":")
-        ax.set(xlabel=f"aerosol loading N$_{{tot}}$ (N > {dmin:.0f} nm, cm$^{{-3}}$; median, IQR bars)")
+        ax.set(xlabel="aerosol loading N$_{tot}$ (N above the smallest measured size, cm$^{-3}$; "
+                      "median, IQR bars)")
     axs[0].set_ylabel("S(D$_\\Delta$)")
     finish(fig, axs, "s_at_ddelta_vs_ntot.png", "Susceptibility at the closure diameter vs aerosol loading")
 

@@ -52,6 +52,7 @@ EBAS_SITES = {
     "granada": (37.164, -3.605), "schneefernerhaus": (47.417, 10.980), "norunda": (60.087, 17.480),
     "pallas": (67.973, 24.116), "kenttarova": (67.987, 24.243), "zeppelin": (78.907, 11.888),
     "ny-alesund": (78.923, 11.922), "puijo": (62.909, 27.655),
+    "leipzig": (51.353, 12.435), "juelich": (50.909, 6.413), "chilbolton": (51.144, -1.439),
 }
 
 # ARM site code and facilities per parcel site.

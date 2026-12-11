@@ -6,6 +6,8 @@
 #   sbatch -t 02:00:00 -c 4 --mem=16G -A naiss2026-1-3-cpu -p cpu -o logs/refresh_build_%j.out \
 #          --wrap "bash refresh_sources.sh build"      # new parcel inputs (hours from the reviewed builds)
 #   bash refresh_sources.sh download    # login node (network): CAMS, ERA5, Cloudnet updrafts for the new sites
+#   bash refresh_sources.sh obscomp     # login node (network): measured composition (ACSM, BC, filters) for the
+#                                       # cloud days of every site; existing files are skipped
 #   sbatch ... --wrap "bash refresh_sources.sh derived"  # thermo, composition, updrafts
 #   bash refresh_sources.sh fit         # submits the fit array (fits of unchanged hours are copied)
 #   bash refresh_sources.sh parsec      # writes chunk_reuse.csv per site and submits PARSEC for the rest
@@ -46,6 +48,11 @@ download)
     python -u era5_download.py --sites leipzig juelich chilbolton
     python -u updraft_download.py --source cloudnet --sites leipzig juelich chilbolton
     python -u updraft_download.py --source cloudnet --product categorize --sites leipzig juelich chilbolton
+    ;;
+obscomp)
+    # inventory for every site with an inputs file (the manifest must keep the unchanged sites), then download
+    python -u composition_search.py
+    python -u obs_composition_download.py
     ;;
 derived)
     python -u build_thermo.py --sites $ALL

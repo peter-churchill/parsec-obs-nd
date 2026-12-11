@@ -69,6 +69,7 @@ def main():
         ap.error("give --obs-repo or set OBS_REPO")
     os.makedirs(OUT, exist_ok=True)
     OUT = os.path.join(a.resdir, "obs_vs_obs")
+    os.makedirs(OUT, exist_ok=True)
     hp = os.path.join(a.resdir, "nd_comparison_hours.csv")
     par = None
     if os.path.exists(hp):

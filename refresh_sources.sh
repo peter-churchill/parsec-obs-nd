@@ -15,8 +15,8 @@ set -eo pipefail
 : "${OBS_REPO:?export OBS_REPO=/nobackup/proj/disk/bolinc/personal/petchu/code/obs-ccn-nd-susceptibility}"
 
 # built file changed (Cloudnet corrected Nd, ENA stitched, Norunda nofault, ACME-V PCASP)
-CHANGED="ena hyytiala mace-head cabauw granada palaiseau ny-alesund norunda melpitz bucharest maido andoya
-         oliktok bankhead ena_cloudnet sgp_cloudnet acme-v_aircraft"
+CHANGED="ena hyytiala mace-head cabauw granada palaiseau ny-alesund norunda melpitz bucharest maido
+         bankhead ena_cloudnet sgp_cloudnet acme-v_aircraft"
 # new here (ACTIVATE winter/summer replace activate_aircraft and reuse its fits and runs)
 NEW="leipzig juelich chilbolton vocals_aircraft activate_winter_aircraft activate_summer_aircraft"
 ALL="$(echo $CHANGED $NEW)"

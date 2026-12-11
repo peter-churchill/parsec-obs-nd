@@ -43,6 +43,40 @@ from sites import (PLACEHOLDER_P0_PA, PLACEHOLDER_T0_K, REGIME_COMPOSITION,  # n
                    SITES, SPECIES)
 
 
+def ebas_pnsd(paths, pt):
+    """Hourly dN/dlogDp on pt.GRID_NM from EBAS NetCDF files, with the checks of the observation repo's
+    cloudnet_build.read_ebas_psd: the size dimension may be D, Dx, Dxx..., it must hold diameters in nm, and
+    only bins valid in at least half of the file's measured hours are kept. (pnsd_tools.hourly_pnsd_ebas
+    assumes the dimension is called D.)"""
+    parts = []
+    for p in paths:
+        with xr.open_dataset(p) as ds:
+            name = next((v for v in ("particle_number_size_distribution_amean",
+                                     "particle_number_size_distribution") if v in ds), None)
+            if name is None:
+                print(f"  skip {os.path.basename(p)}: no particle_number_size_distribution")
+                continue
+            dim = next(x for x in ds[name].dims if x != "time")
+            if dim not in ds.variables or not 1 < float(ds[dim].min()) < float(ds[dim].max()) < 1e5:
+                print(f"  skip {os.path.basename(p)}: size dimension {dim} has no diameters in nm")
+                continue
+            a = ds[name].transpose("time", dim).values.astype(float)
+            d = ds[dim].values.astype(float)
+            t = pd.DatetimeIndex(ds["time"].values).floor("h")
+        rows = np.isfinite(a).any(axis=1)
+        if not rows.any():
+            continue
+        good = np.isfinite(a[rows]).mean(axis=0) >= 0.5
+        if good.sum() < 2:
+            print(f"  skip {os.path.basename(p)}: no size bin valid in half of its measured hours")
+            continue
+        a, d, t = a[rows][:, good], d[good], t[rows]
+        a[a < 0] = np.nan
+        df = pd.DataFrame(pt._to_grid(a, d), index=t)
+        parts.append(df.groupby(level=0).mean())          # hourly means if a file is finer than hourly
+    return pt._concat(parts, keep="last")
+
+
 def load_pnsd(spec, root):
     """Hourly dN/dlogDp (cm-3) on GRID_NM as a DataFrame indexed by hour."""
     kind, rel = spec[0], spec[1]
@@ -84,7 +118,7 @@ def load_pnsd(spec, root):
         sys.path.insert(0, root)
         import pnsd_tools as pt
         cache = os.path.join(root, "results", "pnsd_cache", f"{spec[2]}_ebas_pnsd_hourly.nc")
-        return pt.load_or_build(cache, builder=lambda: pt.hourly_pnsd_ebas(files))
+        return pt.load_or_build(cache, builder=lambda: ebas_pnsd(files, pt))
     raise ValueError(f"unknown pnsd spec {spec}")
 
 
@@ -235,7 +269,10 @@ def main():
         ap.error("give --root or set OBS_REPO to the observation repo (the one with results/ and pnsd_tools.py)")
     for s in (sorted(SITES) if a.all else a.sites):
         dmin = SITES[s].get("dmin_max", a.dmin_max)          # aircraft with UHSAS only: relaxed in sites.py
-        build_site(s, a.root, a.outdir, max(dmin, a.dmin_max), a.dmax_min)
+        try:
+            build_site(s, a.root, a.outdir, max(dmin, a.dmin_max), a.dmax_min)
+        except Exception as e:                                # one bad source must not stop the other sites
+            print(f"{s}: FAILED, {type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":

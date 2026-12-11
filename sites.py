@@ -46,8 +46,9 @@ SITES = {
     #     N x (L_cov/LWP)^2), as the site reviews use ---
     "hyytiala":       dict(kind="cloudnet", regime="Boreal", built="results/cloudnet_nd_diag/hyytiala_nddiag_corrected_no2022.nc",
                            pnsd=("cache", "results/pnsd_cache/hyytiala_dmps_pnsd_hourly.nc")),
+    # Mace Head: the reviewed hours (2009-12) are not in the SMPS cache; the review's aerosol is the EBAS record
     "mace-head":      dict(kind="cloudnet", regime="Marine", built="results/cloudnet_nd_diag/mace-head_nddiag_corrected.nc",
-                           pnsd=("cache", "results/pnsd_cache/mace-head_smps_pnsd_hourly.nc")),
+                           pnsd=("ebas", "data/ebas/mace-head/*.nc", "mace-head")),
     "cabauw":         dict(kind="cloudnet", regime="Continental", built="results/cloudnet_nd_diag/cabauw_nddiag_corrected.nc",
                            pnsd=("cache", "results/pnsd_cache/cabauw_mpss_pnsd_hourly.nc")),
     "granada":        dict(kind="cloudnet", regime="Continental", built="results/cloudnet_nd_diag/granada_nddiag_corrected.nc",
@@ -71,7 +72,7 @@ SITES = {
     "bucharest":      dict(kind="cloudnet", regime="Continental", built="results/cloudnet_nd_diag/bucharest_nddiag_corrected.nc",
                            pnsd=("cache", "results/pnsd_cache/bucharest_smps_pnsd_hourly.nc")),
     "maido":          dict(kind="cloudnet", regime="Marine", built="results/cloudnet_nd_diag/maido_nddiag_corrected.nc",
-                           pnsd=("cache", "results/pnsd_cache/maido_pnsd_hourly.nc")),
+                           pnsd=("ebas", "data/ebas/maido/*.nc", "maido")),
     "andoya":         dict(kind="cloudnet", regime="Arctic", built="results/cloudnet_nd_diag/arm-andoya_nddiag_corrected.nc",
                            pnsd=("cache", "results/pnsd_cache/andoya_pnsd_hourly.nc")),
     "oliktok":        dict(kind="cloudnet", regime="Arctic", built="results/cloudnet_nd_diag/arm-oliktok_nddiag_corrected.nc",

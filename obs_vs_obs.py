@@ -12,11 +12,11 @@ For each pair, on hours with both Nd > 0 and cloud_frac >= --min-cloud-frac (Clo
   n, Pearson r of log Nd, median ratio B/A with IQR, SD of log10(B/A) (dex): the combined random error of the
   two retrievals if neither is biased in a way that varies with Nd; plus a subset (Zeppelin: Cloudnet liquid
   base below the station, 474 m, i.e. the station inside the cloud Cloudnet sees).
-Where parcel Nd exists for the same hours (results/nd_comparison_hours.csv, observed-updraft variant):
+Where parcel Nd exists for the same hours (<resdir>/nd_comparison_hours.csv, observed-updraft variant):
   r of log parcel Nd with each retrieval, and a triple-collocation estimate of each one's random error
   (log space; assumes independent errors, which is optimistic: in situ Nd and the parcel input share the total
   inlet, NDROP and Cloudnet share the MWR LWP).
-Writes results/obs_vs_obs/summary.csv and obs_vs_obs.png.
+Writes <resdir>/obs_vs_obs/summary.csv and obs_vs_obs.png.
 
 python obs_vs_obs.py
 """
@@ -56,16 +56,20 @@ def triple(x, y, z):
 
 
 def main():
+    global OUT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--obs-repo", default=os.environ.get("OBS_REPO"))
     ap.add_argument("--min-cloud-frac", type=float, default=0.0,
                     help="Cloudnet cloud_frac screen on the paired hours (the paired CSVs are unscreened)")
-    ap.add_argument("--weighting", choices=["pdf", "flux"], default="flux")
+    ap.add_argument("--weighting", choices=["pdf", "flux"], default="pdf")
+    ap.add_argument("--resdir", default=os.path.join(HERE, "results_v1"),
+                    help="compare_nd.py output with nd_comparison_hours.csv (default results_v1, PARSEC v1.0.0)")
     a = ap.parse_args()
     if not a.obs_repo:
         ap.error("give --obs-repo or set OBS_REPO")
     os.makedirs(OUT, exist_ok=True)
-    hp = os.path.join(HERE, "results", "nd_comparison_hours.csv")
+    OUT = os.path.join(a.resdir, "obs_vs_obs")
+    hp = os.path.join(a.resdir, "nd_comparison_hours.csv")
     par = None
     if os.path.exists(hp):
         par = pd.read_csv(hp, parse_dates=["hour"])

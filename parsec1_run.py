@@ -189,6 +189,40 @@ def run_one(exe, wd, timeout):
     return rc, err, time.time() - t0
 
 
+def reusable(a, ds, md, site, sel, mrow, tol_T=0.01, tol_P=1.0):
+    """Split this inputs file's hours into those with complete, unchanged runs in a.reuse and the rest.
+    Returns the remaining (sel, mrow) and the reused runs with hour_index renumbered to this inputs file."""
+    import glob
+    fs = sorted(glob.glob(os.path.join(a.reuse, "chunk_*.csv")))   # chunk_0..., chunk_rerun_..., chunk_reuse
+    if not fs:
+        print(f"{site}: --reuse: no chunk files in {a.reuse}; running every hour", file=sys.stderr)
+        return sel, mrow, pd.DataFrame()
+    old = pd.concat([pd.read_csv(f, parse_dates=["hour"]) for f in fs], ignore_index=True)
+    old = old.drop_duplicates(["hour", "w"], keep="last")          # a rerun replaces the first attempt
+    old = old[old["w"].isin(a.w_grid)]
+    groups = dict(tuple(old.groupby("hour")))
+    keep_sel, keep_row, parts = [], [], []
+    for ih, im in zip(sel, mrow):
+        hour = pd.Timestamp(ds["hour"].values[ih])
+        g = groups.get(hour)
+        N = md["mode_N"].values[im]
+        n_in = float(np.nansum(np.where(N > 0, N, np.nan)))
+        same = (g is not None and len(g) == len(a.w_grid)
+                and np.allclose(g["T0"], float(ds["T0"].values[ih]), atol=tol_T, rtol=0)
+                and np.allclose(g["P0"], float(ds["P0"].values[ih]), atol=tol_P, rtol=0)
+                and (g["comp_source"].astype(str) == str(ds["comp_source"].values[ih])).all()
+                and (g["thermo_source"].astype(str) == str(ds["thermo_source"].values[ih])).all()
+                and np.allclose(g["N_input_cm3"], n_in, rtol=1e-6, atol=1e-9)
+                and (g["config"].astype(str) == a.config).all() and (g["start"].astype(str) == a.start).all())
+        if same:
+            parts.append(g.assign(hour_index=ih))
+        else:
+            keep_sel.append(ih); keep_row.append(im)
+    reused = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+    print(f"{site}: {len(parts)} of {len(sel)} hours reused from {a.reuse}, {len(keep_sel)} to run", file=sys.stderr)
+    return np.asarray(keep_sel, int), np.asarray(keep_row, int), reused
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--inputs", required=True, help="inputs/<site>_parcel_inputs.nc")
@@ -217,6 +251,13 @@ def main():
                          "peak: those stopped by the depth limit with --rerun-depth, the others (cloud base not "
                          "reached, time limit) with --rerun-time-factor x the time limit. Writes chunk_rerun_*.csv, "
                          "which sorts after the chunks, so readers that keep the last row per (hour, w) use it.")
+    ap.add_argument("--reuse", metavar="DIR",
+                    help="earlier runs of this site (a folder of chunk_*.csv, e.g. runs_v1_old/<site>): hours whose "
+                         "inputs are unchanged (same hour, T0, P0, composition source, fitted N, all updrafts run) "
+                         "are taken from there and left out of the chunks, so only new or changed hours are run")
+    ap.add_argument("--reuse-only", action="store_true",
+                    help="with --reuse: write <outdir>/<site>/chunk_reuse.csv (the reused runs, renumbered to this "
+                         "inputs file), print the number of chunks left to run, and exit. Run once before the array")
     ap.add_argument("--rerun-depth", type=float, default=1000.0, help="m; cloud depth for runs stopped by the depth limit")
     ap.add_argument("--rerun-time-factor", type=float, default=10.0, help="time-limit factor for the other reruns")
     a = ap.parse_args()
@@ -234,6 +275,17 @@ def main():
     sel = pos[mh[keep]].to_numpy()                     # parcel-input index of each fitted hour
     mrow = np.flatnonzero(keep)                        # row in the modes file
     sel, mrow = sel[::max(1, a.subsample)], mrow[::max(1, a.subsample)]
+    if a.reuse:
+        sel, mrow, reused = reusable(a, ds, md, site, sel, mrow)
+        if a.reuse_only:
+            outdir = os.path.join(a.outdir, site)
+            os.makedirs(outdir, exist_ok=True)
+            reused.to_csv(os.path.join(outdir, "chunk_reuse.csv"), index=False)
+            print(f"{site}: wrote {os.path.join(outdir, 'chunk_reuse.csv')} "
+                  f"({reused['hour_index'].nunique() if len(reused) else 0} hours); "
+                  f"{len(sel)} hours left to run", file=sys.stderr)
+            print(math.ceil(len(sel) / a.chunk_hours))
+            return
     todo = None
     if a.rerun:                                        # (hour_index -> {w: "depth" | "time"}) from the existing chunks
         import glob

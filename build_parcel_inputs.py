@@ -45,7 +45,7 @@ from sites import (PLACEHOLDER_P0_PA, PLACEHOLDER_T0_K, REGIME_COMPOSITION,  # n
 
 def load_pnsd(spec, root):
     """Hourly dN/dlogDp (cm-3) on GRID_NM as a DataFrame indexed by hour."""
-    kind, rel = spec
+    kind, rel = spec[0], spec[1]
     path = os.path.join(root, rel)
     if kind == "cache":
         if not os.path.exists(path):
@@ -76,6 +76,15 @@ def load_pnsd(spec, root):
         lg, ld = np.log10(grid), np.log10(d[o])
         out = np.array([np.interp(lg, ld, row[o], left=np.nan, right=np.nan) for row in a])
         return pd.DataFrame(out, index=t, columns=grid)
+    if kind == "ebas":                   # EBAS NetCDF files (cloudnet_ebas_add.py), gridded once and cached
+        import glob
+        files = sorted(glob.glob(path))
+        if not files:
+            raise FileNotFoundError(path)
+        sys.path.insert(0, root)
+        import pnsd_tools as pt
+        cache = os.path.join(root, "results", "pnsd_cache", f"{spec[2]}_ebas_pnsd_hourly.nc")
+        return pt.load_or_build(cache, builder=lambda: pt.hourly_pnsd_ebas(files))
     raise ValueError(f"unknown pnsd spec {spec}")
 
 

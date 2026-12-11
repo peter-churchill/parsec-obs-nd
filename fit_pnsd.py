@@ -26,6 +26,7 @@ For PARSEC: AerK_modeN = (mode_N * 1e6 [m-3], mode_D / 2 / 1000 [um radius], mod
 import argparse, os, time
 from multiprocessing import Pool
 import numpy as np
+import pandas as pd
 import xarray as xr
 
 import dofit_hussein as dh
@@ -156,6 +157,8 @@ def main():
     ap.add_argument("--no-fine", action="store_true", help="skip the fine scan (faster, coarser)")
     ap.add_argument("--min-bins", type=int, default=15, help="skip hours with fewer finite bins")
     ap.add_argument("--jobs", type=int, default=1)
+    ap.add_argument("--reuse", help="earlier modes file: hours in it whose measured spectrum is unchanged (same "
+                    "Ntot_meas) keep their fit, only the others are fitted")
     ap.add_argument("--plot", type=int, default=0, help="plot this many fits to results/pnsd_fits/<site>_fits.png")
     a = ap.parse_args()
 
@@ -168,12 +171,30 @@ def main():
     if a.sample and a.sample < len(idx):
         idx = np.sort(np.random.default_rng(a.seed).choice(idx, a.sample, replace=False))
 
+    # earlier fits of the same hour and spectrum (--reuse): hour -> row of the old file
+    old, oldrow = None, {}
+    if a.reuse and os.path.exists(a.reuse):
+        old = xr.open_dataset(a.reuse).load()
+        oh = pd.DatetimeIndex(old["hour"].values)
+        lookup = dict(zip(oh, range(len(oh))))
+        for i in idx:
+            j = lookup.get(pd.Timestamp(hours[i]))
+            if j is None or not np.isfinite(old["fit_seconds"].values[j]):
+                continue
+            m = np.isfinite(spec[i])
+            d, y = d_all[m], np.clip(spec[i][m], 0, None)
+            if m.sum() and np.isclose(np.sum(y * log_widths(d)), old["Ntot_meas"].values[j], rtol=1e-6):
+                oldrow[i] = j
+        print(f"{a.site}: {len(oldrow)} of {len(idx)} hours keep their fit from {a.reuse}", flush=True)
+    elif a.reuse:
+        print(f"{a.site}: --reuse {a.reuse} not found; fitting every hour", flush=True)
+
     # bins inside the measured range of each hour (finite); negative values set to 0
     jobs, keep = [], []
     for i in idx:
         y = spec[i]
         m = np.isfinite(y)
-        if m.sum() < a.min_bins or np.nansum(y) <= 0:
+        if m.sum() < a.min_bins or np.nansum(y) <= 0 or i in oldrow:
             continue
         jobs.append((d_all[m], np.clip(y[m], 0, None), a.tol1, a.tol2, a.tol3, not a.no_fine))
         keep.append(i)
@@ -205,6 +226,13 @@ def main():
             sel = d >= (float(t[1:]) if t != "Ntot" else 0)
             meas[t][k] = np.sum(y[sel] * w[sel])
             fit[t][k] = np.sum(f[sel] * w[sel]) if np.isfinite(N[k]).any() else np.nan
+
+    for i, j in oldrow.items():                       # --reuse: copy the earlier fit and its summary numbers
+        k = pos[i]
+        D[k], S[k], N[k] = (old[v].values[j] for v in ("mode_D", "mode_sigma", "mode_N"))
+        sec[k], how[k] = old["fit_seconds"].values[j], str(old["first_guess"].values[j])
+        for t in meas:
+            meas[t][k], fit[t][k] = old[f"{t}_meas"].values[j], old[f"{t}_fit"].values[j]
 
     n_modes = np.isfinite(N).sum(axis=1).astype(float)
     n_modes[~np.isfinite(sec)] = np.nan

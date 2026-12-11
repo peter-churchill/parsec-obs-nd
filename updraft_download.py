@@ -48,7 +48,10 @@ ARM_STREAMS = {
     "bankhead": ["bnfdlprofwstats4newsM1.c1"],
 }
 CLOUDNET_SITES = {"hyytiala": "hyytiala", "kenttarova": "kenttarova", "granada": "granada",
-                  "melpitz": "melpitz", "bucharest": "bucharest", "cabauw": "cabauw"}
+                  "melpitz": "melpitz", "bucharest": "bucharest", "cabauw": "cabauw",
+                  # added with the reviewed Cloudnet + EBAS sites (2026-12-10); whatever lidar exists on their
+                  # cloud days is used, and radar fills the rest (updraft_search.py reports the coverage)
+                  "leipzig": "leipzig", "juelich": "juelich", "chilbolton": "chilbolton"}
 # sites without Doppler lidar on their cloud days: cloud radar Doppler velocity (Cloudnet categorize: radar v
 # and Z on a 30-s grid with the target classification, much smaller than the level-1 radar files)
 CLOUDNET_RADAR_SITES = {"norunda": "norunda", "mace-head": "mace-head", "palaiseau": "palaiseau",
@@ -59,6 +62,7 @@ CLOUDNET_RADAR_SITES = {"norunda": "norunda", "mace-head": "mace-head", "palaise
                         "bucharest": "bucharest", "cabauw": "cabauw", "kenttarova": "kenttarova",
                         # ARM ENA: Cloudnet runs at Graciosa as arm-graciosa; its categorize files are used for the
                         # drizzle / layer flags (cloudnet_quality.py), not for updrafts (ENA has the ARM lidar)
+                        "leipzig": "leipzig", "juelich": "juelich", "chilbolton": "chilbolton",
                         "ena": "arm-graciosa", "ena_cloudnet": "arm-graciosa"}
 
 

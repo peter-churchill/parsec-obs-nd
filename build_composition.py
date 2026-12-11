@@ -67,15 +67,16 @@ warnings.filterwarnings("ignore", message=".*decode.*")
 OBS = os.path.join(HERE, "data", "obs_comp")
 CAMS_REGIONS = {  # same boxes as cams_download.REGIONS (not imported, to avoid needing cdsapi settings)
     "europe": ["puijo", "pallas", "kenttarova", "zeppelin", "ny-alesund", "hyytiala", "mace-head", "cabauw",
-               "melpitz", "palaiseau", "bucharest", "granada", "schneefernerhaus", "norunda"],
+               "melpitz", "palaiseau", "bucharest", "granada", "schneefernerhaus", "norunda",
+               "leipzig", "juelich", "chilbolton"],
     "sgp_bnf": ["sgp", "sgp_cloudnet", "bankhead"],
     "epcape": ["epcape_pier", "epcape_soledad"],
     "ena": ["ena", "ena_cloudnet", "ace-ena_aircraft"],
     "lasic": ["lasic", "lasic_cloudnet"],
 }
 CAMS_REGIONS["sgp_bnf"].append("hi-scale_aircraft")
-CAMS_REGIONS["activate"] = ["activate_aircraft"]
-for _c in ("cacti", "goamazon", "camp2ex", "naames", "oracles", "acapex", "acme-v", "cset", "socrates"):
+CAMS_REGIONS["activate"] = ["activate_winter_aircraft", "activate_summer_aircraft"]
+for _c in ("cacti", "goamazon", "camp2ex", "naames", "oracles", "acapex", "acme-v", "cset", "socrates", "vocals"):
     CAMS_REGIONS[_c] = [f"{_c}_aircraft"]
 ARM_GROUP = {"ena": "ena", "ena_cloudnet": "ena", "sgp": "sgp", "sgp_cloudnet": "sgp",
              "lasic": "lasic", "lasic_cloudnet": "lasic", "epcape_pier": "epcape",

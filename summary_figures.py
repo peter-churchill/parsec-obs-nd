@@ -35,7 +35,9 @@ METHODS = [("aircraft", "Aircraft, in cloud", "#0072B2"),
 SHORT = {"aircraft": "Aircraft", "insitu": "Station, in situ", "ndrop": "NDROP retrieval",
          "cloudnet": "Cloudnet retrieval"}
 NICE = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100]
-NAMES = {"ace-ena": "ACE-ENA", "hi-scale": "HI-SCALE", "activate": "ACTIVATE", "cacti": "CACTI",
+NAMES = {"ace-ena": "ACE-ENA", "hi-scale": "HI-SCALE", "activate": "ACTIVATE",
+         "activate_winter": "ACTIVATE winter", "activate_summer": "ACTIVATE summer", "vocals": "VOCALS-REx",
+         "leipzig": "Leipzig", "juelich": "Jülich", "chilbolton": "Chilbolton", "cacti": "CACTI",
          "goamazon": "GoAmazon", "camp2ex": "CAMP2EX", "naames": "NAAMES", "oracles": "ORACLES",
          "acapex": "ACAPEX", "acme-v": "ACME-V", "cset": "CSET", "socrates": "SOCRATES",
          "ena": "ENA", "ena_cloudnet": "ENA", "sgp": "SGP", "sgp_cloudnet": "SGP", "lasic": "LASIC",
@@ -44,10 +46,10 @@ NAMES = {"ace-ena": "ACE-ENA", "hi-scale": "HI-SCALE", "activate": "ACTIVATE", "
          "kenttarova": "Kenttärova", "hyytiala": "Hyytiälä", "puijo": "Puijo", "pallas": "Pallas",
          "zeppelin": "Zeppelin", "norunda": "Norunda", "palaiseau": "Palaiseau", "cabauw": "Cabauw",
          "granada": "Granada", "bucharest": "Bucharest", "melpitz": "Melpitz", "bankhead": "Bankhead"}
-TRUNCATED = {"acapex", "acme-v", "cset", "socrates"}
+TRUNCATED = {"acapex", "acme-v", "cset", "socrates", "vocals"}   # spectrum starts at 60-120 nm (UHSAS or PCASP)
 # boxplot orientation: "orientation" from Matplotlib 3.10, "vert" before (deprecated in 3.11)
 HORIZONTAL = ({"orientation": "horizontal"} if tuple(int(v) for v in matplotlib.__version__.split(".")[:2]) >= (3, 10)
-              else {"vert": False})          # UHSAS only: spectrum starts at 60-80 nm
+              else {"vert": False})
 
 
 def pretty(site):

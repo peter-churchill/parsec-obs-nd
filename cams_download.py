@@ -63,13 +63,14 @@ TIMES = [f"{h:02d}:00" for h in range(0, 24, 3)]
 REGIONS = {
     "europe": ((80.5, -11.0, 36.0, 28.5),
                ["puijo", "pallas", "kenttarova", "zeppelin", "ny-alesund", "hyytiala", "mace-head", "cabauw",
-                "melpitz", "palaiseau", "bucharest", "granada", "schneefernerhaus", "norunda"]),
+                "melpitz", "palaiseau", "bucharest", "granada", "schneefernerhaus", "norunda",
+                "leipzig", "juelich", "chilbolton"]),
     "sgp_bnf": ((37.5, -98.5, 33.5, -86.5), ["sgp", "sgp_cloudnet", "bankhead", "hi-scale_aircraft"]),
     "epcape": ((33.75, -118.0, 32.0, -116.5), ["epcape_pier", "epcape_soledad"]),
     "ena": ((40.0, -29.0, 38.25, -27.0), ["ena", "ena_cloudnet", "ace-ena_aircraft"]),
     "lasic": ((-7.0, -15.25, -8.75, -13.5), ["lasic", "lasic_cloudnet"]),
     # ACTIVATE (NASA Langley flights off the US east coast); build_composition reads the point SITE_COORDS gives
-    "activate": ((38.5, -76.5, 32.5, -70.5), ["activate_aircraft"]),
+    "activate": ((38.5, -76.5, 32.5, -70.5), ["activate_winter_aircraft", "activate_summer_aircraft"]),
     # the other aircraft campaigns: boxes around all their cloud passes (+ >= 0.75 deg)
     "cacti": ((-31.0, -66.0, -34.0, -63.25), ["cacti_aircraft"]),
     "goamazon": ((-1.9, -61.4, -4.5, -58.6), ["goamazon_aircraft"]),
@@ -80,6 +81,8 @@ REGIONS = {
     "acme-v": ((72.25, -158.25, 67.75, -147.5), ["acme-v_aircraft"]),
     "cset": ((44.0, -157.0, 19.0, -121.5), ["cset_aircraft"]),
     "socrates": ((-41.75, 134.25, -62.0, 163.0), ["socrates_aircraft"]),
+    # VOCALS-REx (2008, C-130 out of Arica): SE Pacific stratocumulus; passes outside the box use the fixed point
+    "vocals": ((-14.0, -89.0, -27.0, -69.0), ["vocals_aircraft"]),
 }
 
 

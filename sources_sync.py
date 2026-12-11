@@ -34,7 +34,8 @@ NAME = {"ENA": "ena", "SGP": "sgp", "LASIC (SMPS)": "lasic", "EPCAPE pier": "epc
         "CACTI": "cacti_aircraft", "GoAmazon": "goamazon_aircraft", "CAMP2Ex": "camp2ex_aircraft",
         "NAAMES": "naames_aircraft", "ORACLES": "oracles_aircraft", "ACAPEX": "acapex_aircraft",
         "ACME-V": "acme-v_aircraft", "CSET": "cset_aircraft", "SOCRATES": "socrates_aircraft",
-        "ACTIVATE winter": "activate_aircraft", "ACTIVATE summer": "activate_aircraft"}
+        "ACTIVATE winter": "activate_winter_aircraft", "ACTIVATE summer": "activate_summer_aircraft",
+        "VOCALS-REx": "vocals_aircraft", "Leipzig": "leipzig", "Juelich": "juelich", "Chilbolton": "chilbolton"}
 
 
 def main():

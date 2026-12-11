@@ -2,7 +2,7 @@
 """Publication figures of the susceptibility comparison (susceptibility_parcel.py summary.csv).
 
 One point per site, coloured by how Nd was measured (as summary_figures.py); aircraft campaigns whose aerosol
-spectrum starts at 60-80 nm (UHSAS only) are open markers. One updraft weighting for the parcel model (default
+spectrum starts at 60-120 nm (UHSAS or PCASP only) are open markers. One updraft weighting for the parcel model (default
 pdf). Bars are the 95 % day-block bootstrap intervals from susceptibility_parcel.py (N_tot: interquartile range).
 
   susc_s_vs_ddelta_<w>.png      S(D_Delta) against D_Delta: observed | parcel
@@ -98,7 +98,7 @@ def label(ax, t, x, y, sites, nudge=None, left=()):
 
 def legend(fig, y=-0.02):
     h = [Line2D([], [], marker="o", ls="", ms=5, color=c, label=lab) for k, lab, c in METHODS]
-    h.append(Line2D([], [], marker="o", ls="", ms=5, mfc="white", mec="0.3", label="UHSAS only (from 60 nm)"))
+    h.append(Line2D([], [], marker="o", ls="", ms=5, mfc="white", mec="0.3", label="Spectrum from 60-120 nm"))
     fig.legend(handles=h, loc="upper center", bbox_to_anchor=(0.5, y), ncol=3, handletextpad=0.2,
                columnspacing=1.0, fontsize=plt.rcParams["legend.fontsize"])
 

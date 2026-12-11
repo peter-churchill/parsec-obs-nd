@@ -48,7 +48,7 @@ SITES = {
                            pnsd=("cache", "results/pnsd_cache/hyytiala_dmps_pnsd_hourly.nc")),
     # Mace Head: the reviewed hours (2009-12) are not in the SMPS cache; the review's aerosol is the EBAS record
     "mace-head":      dict(kind="cloudnet", regime="Marine", built="results/cloudnet_nd_diag/mace-head_nddiag_corrected.nc",
-                           pnsd=("ebas", "data/ebas/mace-head/*.nc", "mace-head")),
+                           pnsd=("ebas", "data/ebas/mace-head/*.nc", "mace-head"), dmin_max=22.0),   # SMPS from 20-21 nm
     "cabauw":         dict(kind="cloudnet", regime="Continental", built="results/cloudnet_nd_diag/cabauw_nddiag_corrected.nc",
                            pnsd=("cache", "results/pnsd_cache/cabauw_mpss_pnsd_hourly.nc")),
     "granada":        dict(kind="cloudnet", regime="Continental", built="results/cloudnet_nd_diag/granada_nddiag_corrected.nc",

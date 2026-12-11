@@ -188,10 +188,20 @@ def load_cloudnet_model(site, hours, z_target):
     for f in files:
         try:
             with xr.open_dataset(f) as ds:
-                mt = pd.DatetimeIndex(ds["model_time"].values)
+                # portal files: profiles on model_time (hourly); files generated with CloudnetPy (e.g. Mace
+                # Head 2009-12, Chilbolton 2006-10) carry them on the 30-s `time` axis: keep the step nearest
+                # each full hour
+                tdim = ds["temperature"].dims[0]
+                mt = pd.DatetimeIndex(ds[tdim].values)
                 zh = ds["model_height"].values.astype(float)
                 tt = ds["temperature"].values.astype(float)
                 pp = ds["pressure"].values.astype(float)
+            if len(mt) > 48:
+                off = np.abs((mt - mt.round("h")).total_seconds())
+                best = pd.Series(off, index=np.arange(len(mt))).groupby(mt.round("h")).idxmin().to_numpy()
+                mt, tt, pp = mt[best], tt[best], pp[best]
+                if zh.ndim == 2:
+                    zh = zh[best]
             for k, t in enumerate(mt):
                 i = pos.get(t.round("h"))
                 if i is None or not np.isfinite(z_target[i]) or abs((t - t.round("h")).total_seconds()) > 3600:

@@ -50,16 +50,21 @@ def classes(site, hours):
     sys.path.insert(0, HERE)
     from sites import SITES
     p = os.path.join(HERE, "inputs", f"{site}_parcel_inputs.nc")
-    out = pd.DataFrame({"coupling": "unknown", "temp": "unknown", "T0": np.nan, "cbh_minus_lcl": np.nan},
-                       index=pd.DatetimeIndex(hours))
+    out = pd.DataFrame({"coupling": "unknown", "coupling_source": "", "temp": "unknown", "T0": np.nan,
+                        "cbh_minus_lcl": np.nan}, index=pd.DatetimeIndex(hours))
     if not os.path.exists(p):
         return out
     with xr.open_dataset(p) as d:
         h = pd.DatetimeIndex(d["hour"].values)
         T0 = pd.Series(d["T0"].values.astype(float), index=h)
         dz = pd.Series(d["cbh_minus_lcl"].values.astype(float) if "cbh_minus_lcl" in d else np.nan, index=h)
+        dzm = pd.Series(d["cbh_minus_lcl_model"].values.astype(float) if "cbh_minus_lcl_model" in d else np.nan,
+                        index=h)
         src = pd.Series(d["thermo_source"].values.astype(str), index=h)
     T0, dz, src = T0.reindex(out.index), dz.reindex(out.index), src.reindex(out.index)
+    dzm = dzm.reindex(out.index)
+    out["coupling_source"] = np.where(dz.notna(), "surface_met", np.where(dzm.notna(), "cloudnet_model", ""))
+    dz = dz.fillna(dzm)                                 # surface met where there is any, else the model LCL
     out["T0"], out["cbh_minus_lcl"] = T0.values, dz.values
     if SITES[site]["kind"] == "insitu":
         out["coupling"] = "in-cloud station"
@@ -131,6 +136,7 @@ def collect(files):
                 df[col] = d[v].values if v in d else np.nan          # older result files lack these
         c = classes(site, df["hour"])
         df["coupling"], df["temp"] = c["coupling"].values, c["temp"].values
+        df["coupling_source"] = c["coupling_source"].values
         df["T0"], df["cbh_minus_lcl"] = c["T0"].values, c["cbh_minus_lcl"].values
         df.insert(0, "weighting", wt)
         df.insert(0, "variant", tag)

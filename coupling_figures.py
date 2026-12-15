@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 """Parcel vs observed Nd at the remote-sensing sites (ARM NDROP, Cloudnet), split by sub-cloud coupling.
 
-Coupling comes from compare_nd.py (column `coupling` of <resdir>/nd_comparison_hours.csv): "coupled" when
-|cloud base - surface LCL| <= 300 m (build_thermo.py's cbh_minus_lcl), "decoupled" above that, "unknown" where
-the site has no surface met to compute an LCL. The surface aerosol describes the air entering cloud base only
+Coupling comes from compare_nd.py (column `coupling` of <resdir>/nd_comparison_hours.csv; `coupling_source` says
+whether the LCL came from surface met or, where there is none, the Cloudnet model): "coupled" when
+|cloud base - LCL| <= 300 m (build_thermo.py's cbh_minus_lcl, else cbh_minus_lcl_model), "decoupled" above that,
+"unknown" where neither surface met nor Cloudnet model humidity gives an LCL. The surface aerosol describes the air entering cloud base only
 when the sub-cloud layer is coupled, so a closer parcel-observation match is expected there.
 
 Writes, for one updraft weighting (default pdf), observed-updraft variant, usable hours only:
@@ -85,7 +86,8 @@ def fig_coupling(t):
     cticks = [c for c in (1, 3, 10, 30, 100, 300, 1000) if c <= cmax]
     cb.set_ticks(cticks); cb.set_ticklabels([str(c) for c in cticks]); cb.ax.minorticks_off()
     cb.ax.tick_params(labelsize=plt.rcParams["ytick.labelsize"])
-    fig.text(0.01, 0.005, "Coupled: |cloud base − surface LCL| ≤ 300 m.  ratio = median parcel / observed Nd; "
+    fig.text(0.01, 0.005, "Coupled: |cloud base − LCL| ≤ 300 m (LCL from surface met, else the Cloudnet model).  "
+             "ratio = median parcel / observed Nd; "
              "r = correlation of log Nd",
              fontsize=plt.rcParams["xtick.labelsize"], color="0.35")
     return fig
@@ -123,6 +125,10 @@ def main():
         print(tab.to_string(index=False))
     print("\nhours by method and coupling:")
     print(t.groupby(["method", "coupling"]).size().unstack(fill_value=0).to_string())
+    if "coupling_source" in t:
+        print("\nLCL source (coupled + decoupled hours):")
+        k = t[t["coupling"].isin(["coupled", "decoupled"])]
+        print(k.groupby(["method", "coupling_source", "coupling"]).size().unstack(fill_value=0).to_string())
     f = fig_coupling(t)
     p = out / f"nd_scatter_coupling_{a.weighting}.png"
     f.savefig(p)

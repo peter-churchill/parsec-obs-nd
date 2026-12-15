@@ -178,11 +178,14 @@ def load_surface(site, hours):
 
 def load_cloudnet_model(site, hours, z_target):
     """T (K) and p (Pa) at z_target (m a.s.l.) from the model profiles in the Cloudnet categorize files
-    downloaded for the updrafts (nearest model hour within 1 h; T linear, ln p linear in height)."""
+    downloaded for the updrafts (nearest model hour within 1 h; T linear, ln p linear in height).
+    Also returns the model LCL (m above ground) from the lowest model level at or above the site: T, p and
+    humidity there (rh, else specific humidity q), the same Magnus/125 m-per-K formula as the surface met."""
     from updraft_download import CLOUDNET_RADAR_SITES
     cid = CLOUDNET_RADAR_SITES.get(site)
     T = np.full(len(hours), np.nan)
     P = np.full(len(hours), np.nan)
+    L = np.full(len(hours), np.nan)
     files = sorted(glob.glob(os.path.join(HERE, "data", "updraft", "cloudnet_categorize", cid or "-", "*.nc")))
     pos = {h: i for i, h in enumerate(hours)}
     for f in files:
@@ -196,12 +199,23 @@ def load_cloudnet_model(site, hours, z_target):
                 zh = ds["model_height"].values.astype(float)
                 tt = ds["temperature"].values.astype(float)
                 pp = ds["pressure"].values.astype(float)
+                site_alt = float(np.nanmedian(ds["altitude"].values)) if "altitude" in ds else np.nan
+                if "rh" in ds:
+                    hum, hkind = ds["rh"].values.astype(float), "rh"
+                elif "q" in ds:
+                    hum, hkind = ds["q"].values.astype(float), "q"
+                else:
+                    hum, hkind = None, None
             if len(mt) > 48:
                 off = np.abs((mt - mt.round("h")).total_seconds())
                 best = pd.Series(off, index=np.arange(len(mt))).groupby(mt.round("h")).idxmin().to_numpy()
                 mt, tt, pp = mt[best], tt[best], pp[best]
+                if hum is not None:
+                    hum = hum[best]
                 if zh.ndim == 2:
                     zh = zh[best]
+            if hkind == "rh" and np.nanmax(hum) <= 1.5:      # CloudnetPy stores rh as a fraction
+                hum = hum * 100.0
             for k, t in enumerate(mt):
                 i = pos.get(t.round("h"))
                 if i is None or not np.isfinite(z_target[i]) or abs((t - t.round("h")).total_seconds()) > 3600:
@@ -213,9 +227,24 @@ def load_cloudnet_model(site, hours, z_target):
                     continue
                 T[i] = np.interp(z_target[i], z[o][ok], tt[k][o][ok])
                 P[i] = np.exp(np.interp(z_target[i], z[o][ok], np.log(pp[k][o][ok])))
+                if hum is not None:                   # model LCL from the lowest level at or above the site
+                    zz, Tk, pk, hk = z[o], tt[k][o], pp[k][o], hum[k][o]
+                    lev = np.flatnonzero(np.isfinite(Tk) & np.isfinite(hk) & np.isfinite(pk)
+                                         & (zz >= (site_alt if np.isfinite(site_alt) else -np.inf)))
+                    if lev.size:
+                        j = lev[0]
+                        if hkind == "rh":
+                            rh = hk[j]
+                        else:                         # q (kg/kg) -> vapour pressure -> RH
+                            e = hk[j] * pk[j] / (0.622 + 0.378 * hk[j])
+                            rh = 100.0 * e / (611.2 * np.exp(17.67 * (Tk[j] - 273.15) / (Tk[j] - 29.65)))
+                        a_, b_ = 17.625, 243.04
+                        tc = Tk[j] - 273.15
+                        g = np.log(np.clip(rh, 1, 100) / 100.0) + a_ * tc / (b_ + tc)
+                        L[i] = 125.0 * (tc - b_ * g / (a_ - g)) + (zz[j] - site_alt if np.isfinite(site_alt) else 0.0)
         except Exception as ex:                                                      # noqa: BLE001
             print(f"    skip {os.path.basename(f)}: {str(ex)[:80]}")
-    return T, P
+    return T, P, L
 
 
 def moist_lapse(T, P):
@@ -275,7 +304,7 @@ def build_site(site, dry_run=False, coupled_m=300.0):
           + ("" if kind == "insitu" else f", cloud base median {np.nanmedian(cbh):.0f} m above ground"))
 
     # model fallback: Cloudnet categorize model profiles first (no queue), ERA5 where those are missing
-    T_c, P_c = load_cloudnet_model(site, hours, z_t)
+    T_c, P_c, lcl_model = load_cloudnet_model(site, hours, z_t)
     parts = load_era5(site)
     T_r, P_r = interp_at(parts, hours, z_t) if parts else (np.full(len(hours), np.nan),) * 2
     have_c = np.isfinite(T_c) & np.isfinite(P_c)
@@ -304,6 +333,19 @@ def build_site(site, dry_run=False, coupled_m=300.0):
           + ("" if kind == "insitu" or not have_s.any() else
              f"; cloud base - LCL median {np.nanmedian(dcoup):+.0f} m, coupled (|d| <= {coupled_m:.0f} m) "
              f"{int(np.sum(coupled & have_s))} of {have_s.sum()}"))
+
+    dcoup_model = cbh - lcl_model                       # coupling from the Cloudnet model's near-surface air
+    hm = np.isfinite(dcoup_model)
+    if hm.any() and kind != "insitu":
+        cm = np.abs(dcoup_model) <= coupled_m
+        line = (f"   model LCL: {hm.sum()} hours, cloud base - LCL median {np.nanmedian(dcoup_model):+.0f} m, "
+                f"coupled {int(np.sum(cm & hm))} of {hm.sum()}")
+        both = hm & have_s & np.isfinite(dcoup)
+        if both.sum() >= 10:
+            agree = np.mean((np.abs(dcoup[both]) <= coupled_m) == cm[both])
+            line += (f"; vs surface met ({both.sum()} h): LCL model - surface "
+                     f"{np.nanmedian(lcl_model[both] - z_lcl[both]):+.0f} m, same class {agree:.0%}")
+        print(line)
 
     src = ds["thermo_source"].values.astype(object).copy()
     if site in BUILT_SUSPECT and "T_built" not in ds:
@@ -352,6 +394,8 @@ def build_site(site, dry_run=False, coupled_m=300.0):
     ds["T_surface_cb"] = ("hour", T_s, {"units": "K", "long_name": "surface T on a dry adiabat to cloud base (station T in cloud)"})
     ds["P_surface_cb"] = ("hour", P_s, {"units": "Pa"})
     ds["cbh_minus_lcl"] = ("hour", dcoup, {"units": "m", "long_name": "cloud base minus surface LCL (coupling)"})
+    ds["cbh_minus_lcl_model"] = ("hour", dcoup_model, {"units": "m", "long_name":
+                                 "cloud base minus LCL of the Cloudnet model's lowest level above the site"})
     ds["z_target"] = ("hour", z_t, {"units": "m a.s.l.", "long_name": "height of the ERA5 look-up"})
     tmp = path + ".tmp"
     ds.to_netcdf(tmp)

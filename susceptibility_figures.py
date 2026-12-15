@@ -123,7 +123,6 @@ def fig_s_vs_ddelta(t, w):
         ax.axhline(1, color="0.6", lw=0.7, ls=":", zorder=0)
         log_axis(ax, "x", [20, 50, 100, 200])
         ax.set_xlim(12, 400)
-        label(ax, t, x, y)
         ax.set_title(f"{ttl}\n{rho(x, y)}")
         ax.set_xlabel("Closure diameter D$_\\Delta$ (nm)")
     axs[0].set_ylabel("Susceptibility S(D$_\\Delta$)")
@@ -143,15 +142,8 @@ def fig_ddelta_vs_dact(t, w):
         log_axis(ax, "x", [20, 50, 100, 200])
         log_axis(ax, "y", [20, 50, 100, 200])
         ax.set(xlim=lim, ylim=lim, aspect="equal")
-        label(ax, t, x, y)
         ax.set_title(f"{ttl}\n{rho(x, y)}")
         ax.set_xlabel("Parcel activation diameter (nm)")
-    zo, zy = col(t, "Dact_obs_median"), col(t, "Dd_obs")
-    for i in np.flatnonzero(np.isfinite(zo) & np.isfinite(zy)):
-        axs[0].plot(zo[i], zy[i], "*", ms=10, color=COLOUR.get(t["kind"].iloc[i], "0.4"), mec="k", mew=0.5, zorder=4)
-        axs[0].annotate(f"{pretty(t['site'].iloc[i])}: observed\nactivation diameter", (zo[i], zy[i]),
-                        xytext=(-8, 8), textcoords="offset points", ha="right", va="bottom",
-                        fontsize=plt.rcParams["ytick.labelsize"], color="0.2")
     axs[0].set_ylabel("Closure diameter D$_\\Delta$ (nm)")
     axs[1].tick_params(labelleft=False)
     legend(fig, y=-0.0)
@@ -184,10 +176,6 @@ def fig_vs_ntot(t, w):
             else:
                 ax.tick_params(labelleft=False)
     axs[0, 0].set_xlim(20, 15000)
-    for i in range(2):
-        for j in range(2):
-            k = "obs" if j == 0 else f"parcel_{w}"
-            label(axs[i, j], t, x, col(t, f"Dd_{k}" if i == 0 else f"S_Dd_{k}"))
     legend(fig, y=0.03)
     return fig
 

@@ -559,6 +559,10 @@ def main():
     import arm_ena_nd_pnsd as aq
     sites = a.sites or sorted({os.path.basename(f).split("_parcel_nd_obs_")[0]
                                for f in glob.glob(os.path.join(RES, "*_parcel_nd_obs_pdf.nc"))})
+    gone = [s for s in sites if s not in SITES and s not in STATIONS]   # result files of retired sites
+    if gone:
+        print(f"skipping result files of sites no longer in sites.py: {', '.join(gone)}")
+        sites = [s for s in sites if s not in gone]
     if a.by == "station":
         sites = sorted({s if s in STATIONS else station_of(s) for s in sites})   # --sites takes sites or stations
         OUT = os.path.join(OUT, "stations")

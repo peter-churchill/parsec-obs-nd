@@ -103,7 +103,12 @@ def run_weighting(site, a):
             out = os.path.join(RES, f"{site}_parcel_nd_{tag}_{wt}.nc")
             cmd = [sys.executable, os.path.join(HERE, "weight_updrafts.py"), "--site", site, "--rundir", a.rundir,
                    "--weighting", wt, "--criterion", str(a.criterion), "--out", out] + args
-            r = subprocess.run(cmd, capture_output=True, text=True)
+            for attempt in range(3):          # netCDF4/HDF5 occasionally aborts with heap corruption: retry
+                r = subprocess.run(cmd, capture_output=True, text=True)
+                if r.returncode == 0:
+                    break
+                print(f"  {site} {tag} {wt}: attempt {attempt + 1} failed: "
+                      f"{(r.stderr or r.stdout).strip().splitlines()[-1][:120] if (r.stderr or r.stdout).strip() else r.returncode}")
             if r.returncode != 0:
                 print(f"  {site} {tag} {wt}: failed: {(r.stderr or r.stdout).strip().splitlines()[-1][:150]}")
                 continue

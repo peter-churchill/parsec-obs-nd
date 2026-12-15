@@ -79,21 +79,31 @@ def name(site):
     return n + " (Cloudnet)" if site in ("ena_cloudnet", "sgp_cloudnet", "lasic_cloudnet") else n
 
 
-def label(ax, t, x, y, sites, nudge=None, left=()):
-    """Name these sites next to their points, after the axis limits are final: to the right of the point,
-    or to its left in the right third of the panel; `nudge` = {site: (dx, dy) points} for crowded spots."""
-    nudge = nudge or {}
-    for s in sites:
-        idx = np.flatnonzero(t["site"].to_numpy() == s)
-        if not len(idx) or not (np.isfinite(x[idx[0]]) and np.isfinite(y[idx[0]])):
-            continue
-        i = idx[0]
-        fx, fy = ax.transAxes.inverted().transform(ax.transData.transform((x[i], y[i])))
-        right = fx > 0.66 or s in left
-        dx, dy = nudge.get(s, (0, 0))
-        ax.annotate(name(s), (x[i], y[i]), xytext=((-5 if right else 5) + dx, 2 + dy), textcoords="offset points",
-                    ha="right" if right else "left", va="bottom" if fy < 0.85 else "top",
-                    fontsize=plt.rcParams["ytick.labelsize"], color="0.2")
+def label(ax, t, x, y, sites="auto", n=3, **_):
+    """Name a few sites next to their points, after the axis limits are final, with a thin leader line.
+    sites="auto": the n points farthest from the panel's median point (in axes fractions), i.e. the ones a
+    reader asks about; or a list of site names. The text is pushed away from the median, so it does not sit on
+    the cluster, and kept inside the panel."""
+    fr = ax.transAxes.inverted().transform(ax.transData.transform(np.column_stack([x, y])))
+    ok = np.isfinite(fr).all(axis=1) & (fr >= 0).all(axis=1) & (fr <= 1).all(axis=1)
+    if not ok.any():
+        return
+    c = np.median(fr[ok], axis=0)
+    if isinstance(sites, str) and sites == "auto":
+        d = np.where(ok, np.hypot(*(fr - c).T), -1)
+        idx = [i for i in np.argsort(d)[::-1][:n] if d[i] > 0.12]       # only points clearly apart
+    else:
+        idx = [np.flatnonzero(t["site"].to_numpy() == s_)[0] for s_ in sites if (t["site"] == s_).any()]
+        idx = [i for i in idx if ok[i]]
+    for i in idx:
+        v = fr[i] - c
+        v = v / (np.hypot(*v) or 1.0)
+        tx, ty = fr[i] + 0.10 * v                                        # text position, axes fractions
+        tx, ty = float(np.clip(tx, 0.04, 0.96)), float(np.clip(ty, 0.06, 0.94))
+        ax.annotate(name(t["site"].iloc[i]), (x[i], y[i]), xytext=(tx, ty), textcoords="axes fraction",
+                    ha="left" if v[0] >= 0 else "right", va="center",
+                    fontsize=plt.rcParams["ytick.labelsize"], color="0.2",
+                    arrowprops=dict(arrowstyle="-", lw=0.5, color="0.45", shrinkA=1, shrinkB=3))
 
 
 def legend(fig, y=-0.02):
@@ -113,8 +123,7 @@ def fig_s_vs_ddelta(t, w):
         ax.axhline(1, color="0.6", lw=0.7, ls=":", zorder=0)
         log_axis(ax, "x", [20, 50, 100, 200])
         ax.set_xlim(12, 400)
-        label(ax, t, x, y, ["ena_cloudnet", "granada", "schneefernerhaus"] if k == "obs"
-              else ["epcape_soledad", "bucharest"], nudge={"granada": (0, 3)})
+        label(ax, t, x, y)
         ax.set_title(f"{ttl}\n{rho(x, y)}")
         ax.set_xlabel("Closure diameter D$_\\Delta$ (nm)")
     axs[0].set_ylabel("Susceptibility S(D$_\\Delta$)")
@@ -134,11 +143,7 @@ def fig_ddelta_vs_dact(t, w):
         log_axis(ax, "x", [20, 50, 100, 200])
         log_axis(ax, "y", [20, 50, 100, 200])
         ax.set(xlim=lim, ylim=lim, aspect="equal")
-        if k == "obs":
-            label(ax, t, x, y, ["schneefernerhaus", "ny-alesund", "epcape_soledad"],
-                  nudge={"schneefernerhaus": (0, -8)}, left=("ny-alesund",))
-        else:
-            label(ax, t, x, y, ["epcape_soledad", "zeppelin", "bucharest"])
+        label(ax, t, x, y)
         ax.set_title(f"{ttl}\n{rho(x, y)}")
         ax.set_xlabel("Parcel activation diameter (nm)")
     zo, zy = col(t, "Dact_obs_median"), col(t, "Dd_obs")
@@ -179,11 +184,10 @@ def fig_vs_ntot(t, w):
             else:
                 ax.tick_params(labelleft=False)
     axs[0, 0].set_xlim(20, 15000)
-    for (i, j), sites in {(0, 0): ["schneefernerhaus", "ny-alesund", "granada"], (0, 1): ["zeppelin", "bucharest"],
-                          (1, 0): ["ena_cloudnet", "granada"], (1, 1): ["epcape_soledad", "granada"]}.items():
-        k = "obs" if j == 0 else f"parcel_{w}"
-        label(axs[i, j], t, x, col(t, f"Dd_{k}" if i == 0 else f"S_Dd_{k}"), sites,
-              left=("ny-alesund",), nudge={"ny-alesund": (0, -4)})
+    for i in range(2):
+        for j in range(2):
+            k = "obs" if j == 0 else f"parcel_{w}"
+            label(axs[i, j], t, x, col(t, f"Dd_{k}" if i == 0 else f"S_Dd_{k}"))
     legend(fig, y=0.03)
     return fig
 

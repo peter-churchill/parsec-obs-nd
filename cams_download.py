@@ -137,7 +137,11 @@ def plan(mode, last_month, sites_filter=None):
                 continue
             used.append(s)
             levels |= set(site_levels(SITE_COORDS[s][2])) | pass_levels(s)
-            for d in h.normalize().unique():
+            # the 3-hourly step nearest an hour within 2 h of midnight can be on the neighbouring day
+            # (a pass at 23:10 needs 00 UTC of the next day), so those days are fetched too
+            near = pd.DatetimeIndex(h.normalize().append((h + pd.Timedelta("2h")).normalize())
+                                    .append((h - pd.Timedelta("2h")).normalize()))
+            for d in near.unique():
                 if pd.Period(d, "M") > last:
                     beyond[s] += 1
                 else:

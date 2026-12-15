@@ -593,8 +593,13 @@ def build_site(site, dry_run=False, ccn_tier=False, ccn_ss=0.3, cams_only=False,
 
     cams, ctag = cams_for_hours(load_cams(site), hours)
     if "pass_lat" in ds and "pass_lon" in ds:          # aircraft: CAMS at each pass's position and level instead
-        tr = cams_track(site, hours, ds["pass_lat"].values.astype(float), ds["pass_lon"].values.astype(float),
-                        ds["P0"].values.astype(float) / 100.0)
+        plat, plon = ds["pass_lat"].values.astype(float), ds["pass_lon"].values.astype(float)
+        nopos = ~(np.isfinite(plat) & np.isfinite(plon))
+        if nopos.any():                                # passes without a position: the campaign's fixed point
+            plat, plon = plat.copy(), plon.copy()
+            plat[nopos], plon[nopos] = SITE_COORDS[site][0], SITE_COORDS[site][1]
+            print(f"   {nopos.sum()} passes without a position use the campaign point {SITE_COORDS[site][:2]}")
+        tr = cams_track(site, hours, plat, plon, ds["P0"].values.astype(float) / 100.0)
         m = tr[list(CAMS_MAP)].notna().all(axis=1).values
         cams.loc[m, list(CAMS_MAP)] = tr.loc[m, list(CAMS_MAP)].values
         ctag = ctag.copy()

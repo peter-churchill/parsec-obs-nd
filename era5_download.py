@@ -25,6 +25,7 @@ import sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+import numpy as np
 import pandas as pd
 import xarray as xr
 
@@ -53,15 +54,20 @@ def site_levels(alt_m, above_m=4000.0):
     return lev or LEVELS
 
 
-def cloud_days(site):
+def cloud_days(site, placeholder_only=False):
+    """Days with cloud hours; with placeholder_only, only the days of hours still without cloud-base T/p
+    (thermo_source 'placeholder' after build_thermo.py), i.e. what ERA5 is still needed for."""
     p = os.path.join(HERE, "inputs", f"{site}_parcel_inputs.nc")
     if not os.path.exists(p):
         return set()
     with xr.open_dataset(p) as ds:
-        return set(pd.DatetimeIndex(ds["hour"].values).normalize())
+        h = pd.DatetimeIndex(ds["hour"].values)
+        if placeholder_only and "thermo_source" in ds:
+            h = h[np.char.find(ds["thermo_source"].values.astype(str), "placeholder") >= 0]
+        return set(h.normalize())
 
 
-def plan(sites_filter=None):
+def plan(sites_filter=None, placeholder_only=False):
     sites = sorted(os.path.basename(p).replace("_parcel_inputs.nc", "")
                    for p in glob.glob(os.path.join(HERE, "inputs", "*_parcel_inputs.nc")))
     cells = defaultdict(lambda: dict(sites=[], days=set(), levels=set()))
@@ -70,7 +76,7 @@ def plan(sites_filter=None):
             continue
         c = cells[cell_of(s)]
         c["sites"].append(s)
-        c["days"] |= cloud_days(s)
+        c["days"] |= cloud_days(s, placeholder_only)
         c["levels"] |= set(site_levels(SITE_COORDS[s][2]))
     jobs, notes = [], []
     for cell, c in sorted(cells.items(), key=lambda kv: cell_name(kv[0])):
@@ -96,13 +102,15 @@ def plan(sites_filter=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sites", nargs="+")
+    ap.add_argument("--placeholder-only", action="store_true",
+                    help="only the days of hours that build_thermo.py left without cloud-base T/p")
     ap.add_argument("--workers", type=int, default=2, help="requests in the CDS queue at the same time")
     ap.add_argument("--retries", type=int, default=3)
     ap.add_argument("--rc", default=os.path.expanduser("~/.cdsapirc_cds"), help="cdsapi rc file for the CDS")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
-    jobs, notes = plan(a.sites)
+    jobs, notes = plan(a.sites, a.placeholder_only)
     print("\n".join(notes))
     todo = [j for j in jobs if not os.path.exists(j[3])]
     print(f"\n{len(jobs)} requests, {len(jobs) - len(todo)} already done, {len(todo)} to run ({a.workers} at a time)")

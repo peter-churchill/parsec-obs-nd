@@ -280,7 +280,8 @@ def main():
         if a.reuse_only:
             outdir = os.path.join(a.outdir, site)
             os.makedirs(outdir, exist_ok=True)
-            reused.to_csv(os.path.join(outdir, "chunk_reuse.csv"), index=False)
+            if len(reused):                            # an empty file would stop every reader of chunk_*.csv
+                reused.to_csv(os.path.join(outdir, "chunk_reuse.csv"), index=False)
             print(f"{site}: wrote {os.path.join(outdir, 'chunk_reuse.csv')} "
                   f"({reused['hour_index'].nunique() if len(reused) else 0} hours); "
                   f"{len(sel)} hours left to run", file=sys.stderr)

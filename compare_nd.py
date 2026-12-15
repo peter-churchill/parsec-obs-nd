@@ -37,6 +37,8 @@ import pandas as pd
 import xarray as xr
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+INPUTS = os.path.join(HERE, "inputs")          # --inputs-dir / --updraft-dir change these
+UPD = os.path.join(HERE, "updrafts")
 RES = os.path.join(HERE, "results")
 BOUNDS = {"puijo": (0.23, 0.70), "pallas": (0.23, 0.70)}
 COUPLED_M = 300.0                                   # |cloud base - surface LCL| for "coupled", as in build_thermo.py
@@ -49,7 +51,7 @@ def classes(site, hours):
     class (warm / supercooled / cold), from inputs/<site>_parcel_inputs.nc (cbh_minus_lcl, T0)."""
     sys.path.insert(0, HERE)
     from sites import SITES
-    p = os.path.join(HERE, "inputs", f"{site}_parcel_inputs.nc")
+    p = os.path.join(INPUTS, f"{site}_parcel_inputs.nc")
     out = pd.DataFrame({"coupling": "unknown", "coupling_source": "", "temp": "unknown", "T0": np.nan,
                         "cbh_minus_lcl": np.nan}, index=pd.DatetimeIndex(hours))
     if not os.path.exists(p):
@@ -83,7 +85,7 @@ def classes(site, hours):
 def run_weighting(site, a):
     """Call weight_updrafts.py for the site's variants; returns the output files."""
     outs = []
-    wf = os.path.join(HERE, "updrafts", f"{site}_w_cloudbase.nc")
+    wf = os.path.join(UPD, f"{site}_w_cloudbase.nc")
     variants = []
     if os.path.exists(wf):
         variants.append(("obs", ["--w-file", wf]))
@@ -107,6 +109,7 @@ def run_weighting(site, a):
         for wt in ("pdf", "flux"):
             out = os.path.join(RES, f"{site}_parcel_nd_{tag}_{wt}.nc")
             cmd = [sys.executable, os.path.join(HERE, "weight_updrafts.py"), "--site", site, "--rundir", a.rundir,
+                   "--inputs", os.path.join(INPUTS, f"{site}_parcel_inputs.nc"),
                    "--weighting", wt, "--criterion", str(a.criterion), "--out", out] + args
             for attempt in range(3):          # netCDF4/HDF5 occasionally aborts with heap corruption: retry
                 r = subprocess.run(cmd, capture_output=True, text=True)
@@ -328,7 +331,7 @@ def site_scatter(t, weighting="flux", colour_by="none", outdir=None):
 
 
 def main():
-    global RES
+    global RES, INPUTS, UPD
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sites", nargs="*")
     ap.add_argument("--rundir", default=os.path.join(HERE, "runs"))
@@ -340,6 +343,10 @@ def main():
     ap.add_argument("--screen", action="store_true",
                     help=f"summaries and plots only from hours passing the physical-bounds screen "
                          f"(Nd_obs/N100 <= {AF_OBS_MAX:g} and Nd_obs <= Ntot); the hourly CSV keeps all hours with phys_ok")
+    ap.add_argument("--inputs-dir", default=os.path.join(HERE, "inputs"),
+                    help="parcel inputs folder (inputs_noresm for the model runs)")
+    ap.add_argument("--updraft-dir", default=os.path.join(HERE, "updrafts"),
+                    help="folder with <site>_w_cloudbase.nc (updrafts_noresm for the model runs)")
     ap.add_argument("--resdir", default=os.path.join(HERE, "results"),
                     help="where results go (default results/); e.g. results_v1 for the PARSEC v1.0.0 runs")
     ap.add_argument("--criterion", type=int, default=3, choices=[1, 2, 3, 4],
@@ -347,6 +354,7 @@ def main():
                          "(v1.0.0 AC1), 2 = critical supersaturation below Smax (v1.0.0 AC5)")
     a = ap.parse_args()
     RES = os.path.abspath(a.resdir)
+    INPUTS, UPD = os.path.abspath(a.inputs_dir), os.path.abspath(a.updraft_dir)
     if a.scatter_only:
         t = pd.read_csv(os.path.join(RES, "nd_comparison_hours.csv"))
         if a.sites:

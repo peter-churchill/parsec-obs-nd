@@ -44,9 +44,10 @@ conda activate "$CONDA_ENV"
 
 cd "$REPO"
 SUF=${INPUTS_SUFFIX:-}
+IND=${INPUTS_DIR:-inputs}          # inputs_noresm for the NorESM runs
 python -u parsec1_run.py \
-    --inputs "inputs/${SITE}_parcel_inputs${SUF}.nc" \
-    --modes "inputs/${SITE}_pnsd_modes.nc" \
+    --inputs "${IND}/${SITE}_parcel_inputs${SUF}.nc" \
+    --modes "${IND}/${SITE}_pnsd_modes.nc" \
     --parsec "$PARSEC_DIR" \
     --chunk-hours "$CHUNK" \
     --task "$SLURM_ARRAY_TASK_ID" \

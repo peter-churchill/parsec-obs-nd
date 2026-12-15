@@ -8,8 +8,10 @@ The model run is nudged, so a model time step means the same weather as the obse
               FREQL >= --freql (0.8) above --pmin hPa. That level is the model's cloud base for the parcel.
   aerosol     the model's own modes at cloud base (NCONC, NMR = number median radius, SIGMA), summed into
               dN/dlogDp on the same 10-1000 nm grid as the measurements, so fit_pnsd.py fits it into PARSEC's
-              four modes exactly as it does a measured spectrum. Modes --exclude (default 1, 12, 14: the
-              modes left out of the CCN-CDNC closure as non-hygroscopic) are not included.
+              four modes exactly as it does a measured spectrum. All modes are used by default, as in the
+              CCN-CDNC closure; --exclude leaves some out (the fresh BC/OM modes 12 and 14 get the bulk
+              internal-mixture composition like the rest, so PARSEC treats them as more hygroscopic than
+              NorESM does: --exclude 12 14 is the sensitivity run).
   composition NorComposition (PeterChurchillFunctions.py): interstitial + cloud-borne (_OCW) mass in five bulk
               classes (OA, SO4, sea salt A1+A2, dust A2, BC) at cloud base, one internal mixture for all modes;
               mapped to PARSEC's order with sulfate as (NH4)2SO4 (no ammonium in the model, as for CAMS).
@@ -58,7 +60,12 @@ COMPOSITION = {
 
 def model_times(ds):
     t = ds.indexes["time"]
-    return pd.DatetimeIndex(t.to_datetimeindex() if hasattr(t, "to_datetimeindex") else t)
+    if hasattr(t, "to_datetimeindex"):
+        try:
+            return pd.DatetimeIndex(t.to_datetimeindex(time_unit="ns"))
+        except TypeError:                                   # older xarray: no time_unit keyword
+            return pd.DatetimeIndex(t.to_datetimeindex())
+    return pd.DatetimeIndex(t)
 
 
 def to_cm3(x, name):
@@ -233,7 +240,9 @@ def main():
     ap.add_argument("--sites", nargs="+", default=list(STATION))
     ap.add_argument("--freql", type=float, default=0.8, help="liquid cloud: FREQL >= this")
     ap.add_argument("--pmin", type=float, default=600.0, help="cloud base at or below this level (hPa, reference)")
-    ap.add_argument("--exclude", type=int, nargs="*", default=[1, 12, 14], help="modes left out of the aerosol")
+    ap.add_argument("--exclude", type=int, nargs="*", default=[],
+                    help="modes left out of the aerosol (default none; e.g. 12 14 for a run without the fresh "
+                         "externally mixed BC/OM modes)")
     ap.add_argument("--outdir", default=os.path.join(HERE, "inputs_noresm"))
     ap.add_argument("--updraft-dir", default=os.path.join(HERE, "updrafts_noresm"))
     a = ap.parse_args()

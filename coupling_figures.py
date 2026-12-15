@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import LogNorm
 
-from summary_figures import HERE, METHODS, load, log_ticks, pretty, style
+from summary_figures import HERE, METHODS, add_quality_arg, load, log_ticks, pretty, style
 
 ROWS = [m for m in METHODS if m[0] in ("ndrop", "cloudnet")]
 COLS = [("all", "All hours"), ("coupled", "Coupled (|base − LCL| ≤ 300 m)"), ("decoupled", "Decoupled")]
@@ -110,9 +110,10 @@ def main():
     ap.add_argument("--resdir", default=str(HERE / "results_v1"))
     ap.add_argument("--weighting", choices=["pdf", "flux"], default="pdf")
     ap.add_argument("--outdir", help="default <resdir>/figures")
+    add_quality_arg(ap)
     a = ap.parse_args()
     style()
-    t = load(a.resdir, a.weighting)
+    t = load(a.resdir, a.weighting, a.exclude_quality)
     if "coupling" not in t:
         raise SystemExit("no `coupling` column in nd_comparison_hours.csv: rerun compare_nd.py")
     t = t[t["method"].isin([m[0] for m in ROWS])]

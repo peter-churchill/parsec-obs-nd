@@ -27,7 +27,7 @@ from matplotlib.patches import Patch
 from matplotlib.ticker import FixedLocator, NullFormatter, NullLocator
 from scipy.stats import spearmanr
 
-from summary_figures import METHODS, TRUNCATED, pretty, style
+from summary_figures import METHODS, TRUNCATED, add_quality_arg, drop_quality, pretty, style
 
 COLOUR = {k: c for k, _, c in METHODS}
 LABEL = {k: lab for k, lab, _ in METHODS}
@@ -191,7 +191,8 @@ def fig_vs_ntot(t, w):
 PARCEL = "#D55E00"     # parcel profiles: a hue none of the method colours uses
 
 
-SHORT_NAMES = {"schneefernerhaus": "Schneefernerh.", "epcape_soledad": "EPCAPE Soledad"}   # narrow panels
+SHORT_NAMES = {"schneefernerhaus": "Schneefernerh.", "epcape_soledad": "EPCAPE Soledad",   # narrow panels
+               "activate_summer_aircraft": "ACTIVATE sum.", "activate_winter_aircraft": "ACTIVATE win."}
 
 
 def fig_profiles(t, w, profdir, ncol=6, ylim=(-1.5, 2.0)):
@@ -260,10 +261,12 @@ def main():
     ap.add_argument("--weighting", choices=["pdf", "flux"], default="pdf")
     ap.add_argument("--outdir", help="default: the summary's folder/figures")
     ap.add_argument("--profiles", help="folder with <site>_profiles.csv (default: the summary's folder)")
+    add_quality_arg(ap)
     a = ap.parse_args()
     style()
     t = pd.read_csv(a.summary)
     t = t[t["group"] == "all"] if "group" in t else t
+    t = drop_quality(t, a.exclude_quality)
     out = Path(a.outdir or Path(a.summary).parent / "figures")
     out.mkdir(parents=True, exist_ok=True)
     profdir = a.profiles or Path(a.summary).parent

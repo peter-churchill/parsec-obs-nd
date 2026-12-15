@@ -68,8 +68,30 @@ def style(sizes=(9, 8, 7)):
         "savefig.dpi": 400, "savefig.bbox": "tight", "pdf.fonttype": 42, "ps.fonttype": 42})
 
 
-def load(resdir, weighting):
+EXCLUDE_DEFAULT = ["parked"]        # review ratings (sites.QUALITY) left out of the main figures and pooled numbers
+
+
+def drop_quality(t, exclude, col="site"):
+    """Leave out sites whose site-review rating (sites.QUALITY) is in `exclude`; prints what was dropped."""
+    import sys
+    sys.path.insert(0, str(HERE))
+    from sites import QUALITY
+    if not exclude:
+        return t
+    bad = t[col].map(lambda s: QUALITY.get(s, "?") in exclude)
+    if bad.any():
+        print(f"left out ({', '.join(exclude)} in the site reviews): {', '.join(sorted(t.loc[bad, col].unique()))}")
+    return t[~bad]
+
+
+def add_quality_arg(ap):
+    ap.add_argument("--exclude-quality", nargs="*", default=EXCLUDE_DEFAULT,
+                    help="site-review ratings to leave out (default: parked; give no value to keep every site)")
+
+
+def load(resdir, weighting, exclude=()):
     t = pd.read_csv(Path(resdir) / "nd_comparison_hours.csv")
+    t = drop_quality(t, exclude)
     t = t[(t["variant"] == "obs") & (t["weighting"] == weighting) & t["usable"].astype(bool)]
     t = t[(t["Nd_obs"] > 0) & (t["Nd_parcel"] > 0)].copy()
     t["ratio"] = t["Nd_parcel"] / t["Nd_obs"]
@@ -203,9 +225,10 @@ def main():
     ap.add_argument("--weighting", choices=["pdf", "flux"], default="pdf")
     ap.add_argument("--min-n", type=int, default=5, help="sites with fewer hours are left out of the box plot")
     ap.add_argument("--outdir", help="default <resdir>/figures")
+    add_quality_arg(ap)
     a = ap.parse_args()
     style()
-    t = load(a.resdir, a.weighting)
+    t = load(a.resdir, a.weighting, a.exclude_quality)
     out = Path(a.outdir or Path(a.resdir) / "figures")
     out.mkdir(parents=True, exist_ok=True)
     f1 = fig_ratio_by_site(t, a.weighting, a.min_n)

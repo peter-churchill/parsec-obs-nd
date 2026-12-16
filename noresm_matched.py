@@ -29,6 +29,7 @@ import sys
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.ticker  # noqa: F401
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -164,6 +165,7 @@ def figure(rows, profs, wt, path):
         a1.set_xlabel("Cutoff diameter D (nm)")
         a1.set_xticks([20, 50, 100, 200, 500])
         a1.set_xticklabels(["20", "50", "100", "200", "500"])
+        a1.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())    # no labels on the minor log ticks
         a1.set_xlim(15, 600)
         lv = [10 ** row[f"meanlogNd_{k}"] for k, *_ in KEYS]
         a1.set_ylim(min(lv) / 5, None)                             # down to a bit below the lowest Nd level

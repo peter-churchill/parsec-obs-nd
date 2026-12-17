@@ -42,7 +42,8 @@ KEYS = [("obs", "Observed", "black", "-"),
         ("parcel_obs", "PARSEC, observed aerosol", "#D55E00", "-"),
         ("noresm", "NorESM", "#0072B2", "-"),
         ("parcel_noresm", "PARSEC, NorESM aerosol", "#56B4E9", "--"),
-        ("nact_noresm", "NorESM activated number", "#009E73", "-.")]
+        ("nact_noresm", "NorESM activated number", "#009E73", "-."),
+        ("parcel_noresm_wsub", "PARSEC, NorESM aerosol, single w = WSUB", "#E69F00", ":")]
 
 
 def parcel_nd(resdir, site, wt):
@@ -52,6 +53,25 @@ def parcel_nd(resdir, site, wt):
         t = pd.DataFrame({"Nd_obs": d["Nd_obs"].values, "Nd_parcel": d["Nd_parcel"].values,
                           "thermo": d["thermo_source"].values.astype(str)}, index=h)
     return t[(t["thermo"] != "placeholder") & (t["Nd_obs"] > 0) & (t["Nd_parcel"] > 0)]
+
+
+def parcel_at_w(rundir, site, w, criterion):
+    """PARSEC Nd per model step at one updraft per step (NorESM's WSUB, the single characteristic updraft its
+    Abdul-Razzak & Ghan activation uses), interpolated in log w / log Nd between the run grid's updrafts."""
+    from weight_updrafts import load_runs
+    nd, _, _, _, hours = load_runs(rundir, site, criterion)
+    nd.index = pd.DatetimeIndex(hours.values)
+    wg = np.log10(nd.columns.to_numpy(float))
+    out = pd.Series(np.nan, index=w.index)
+    for t, wv in w.items():
+        if t not in nd.index or not np.isfinite(wv) or wv <= 0:
+            continue
+        y = nd.loc[t].to_numpy(float)
+        ok = np.isfinite(y) & (y > 0)
+        if ok.sum() > 1:
+            x = np.clip(np.log10(wv), wg[ok].min(), wg[ok].max())
+            out[t] = 10 ** np.interp(x, wg[ok], np.log10(y[ok]))
+    return out
 
 
 def model_n_above(path, diam):
@@ -94,21 +114,24 @@ def build(site, a, aq):
     mpath = os.path.join(a.model_inputs, f"{site}_parcel_inputs.nc")
     m_above = model_n_above(mpath, diam).loc[steps]
     with xr.open_dataset(mpath) as d:
-        nact = (pd.Series(d["Nact_noresm"].values, index=pd.DatetimeIndex(d["hour"].values))
-                if "Nact_noresm" in d else pd.Series(np.nan, index=pd.DatetimeIndex(d["hour"].values)))
+        hh = pd.DatetimeIndex(d["hour"].values)
+        nact = pd.Series(d["Nact_noresm"].values, index=hh) if "Nact_noresm" in d else pd.Series(np.nan, index=hh)
+        wsub = pd.Series(d["WSUB"].values, index=hh) if "WSUB" in d else pd.Series(np.nan, index=hh)
     agg["Nd_noresm"] = mod.loc[steps, "Nd_obs"].values
     agg["Nd_parcel_noresm"] = mod.loc[steps, "Nd_parcel"].values
     agg["Nact_noresm"] = nact.reindex(steps).values
+    agg["WSUB"] = wsub.reindex(steps).values
+    agg["Nd_parcel_noresm_wsub"] = parcel_at_w(a.model_rundir, site, wsub.reindex(steps), a.criterion).values
     i100 = int(np.argmin(np.abs(diam - 100)))
     agg["N100_obs"], agg["N100_noresm"] = ccn_step.iloc[:, i100].values, m_above.iloc[:, i100].values
     agg.insert(0, "site", site)
 
     nd = {"obs": agg["Nd_obs"].values, "parcel_obs": agg["Nd_parcel_obs"].values,
           "noresm": agg["Nd_noresm"].values, "parcel_noresm": agg["Nd_parcel_noresm"].values,
-          "nact_noresm": agg["Nact_noresm"].values}
+          "nact_noresm": agg["Nact_noresm"].values, "parcel_noresm_wsub": agg["Nd_parcel_noresm_wsub"].values}
     ccn = {"obs": ccn_step.to_numpy(float), "parcel_obs": ccn_step.to_numpy(float),
            "noresm": m_above.to_numpy(float), "parcel_noresm": m_above.to_numpy(float),
-           "nact_noresm": m_above.to_numpy(float)}
+           "nact_noresm": m_above.to_numpy(float), "parcel_noresm_wsub": m_above.to_numpy(float)}
     times = steps.values
     prof = pd.DataFrame({"D_nm": diam})
     row = dict(site=site, steps=len(steps), obs_hours=int(agg["n_obs_hours"].sum()),
@@ -140,6 +163,11 @@ def build(site, a, aq):
                    ratio_noresm_nact=np.median(nd["noresm"][okn] / nd["nact_noresm"][okn]),
                    r_nact_parcel_noresm=lo_(nd["nact_noresm"][okn], nd["parcel_noresm"][okn]),
                    ratio_parcel_nact=np.median(nd["parcel_noresm"][okn] / nd["nact_noresm"][okn]))
+    okw = (nd["parcel_noresm_wsub"] > 0) & (nd["nact_noresm"] > 0)
+    if okw.sum() > 2:
+        row.update(ratio_parcelwsub_nact=np.median(nd["parcel_noresm_wsub"][okw] / nd["nact_noresm"][okw]),
+                   r_parcelwsub_nact=lo_(nd["parcel_noresm_wsub"][okw], nd["nact_noresm"][okw]),
+                   WSUB_median=np.nanmedian(agg["WSUB"]))
     row.update(r_obs_noresm=lo_(nd["obs"], nd["noresm"]),
                r_parcel_obs_noresm=lo_(nd["parcel_obs"], nd["parcel_noresm"]),
                r_N100_obs_noresm=lo_(agg["N100_obs"].values, agg["N100_noresm"].values),
@@ -157,6 +185,9 @@ def build(site, a, aq):
         print(f"   NorESM Nd vs its activated number: median ratio {row['ratio_noresm_nact']:.2f}, "
               f"r(log) {row['r_noresm_nact']:.2f};  PARSEC vs NorESM activation (same aerosol): median ratio "
               f"{row['ratio_parcel_nact']:.2f}, r(log) {row['r_nact_parcel_noresm']:.2f}")
+    if "ratio_parcelwsub_nact" in row:
+        print(f"   PARSEC at w = WSUB (median {row['WSUB_median']:.2f} m/s) vs NorESM activation: median ratio "
+              f"{row['ratio_parcelwsub_nact']:.2f}, r(log) {row['r_parcelwsub_nact']:.2f}")
     return agg, row, prof
 
 
@@ -204,7 +235,7 @@ def figure(rows, profs, wt, path):
     h = [plt.Line2D([], [], color=c, ls=ls, lw=1.3, label=lab) for _, lab, c, ls in KEYS]
     h.append(plt.Line2D([], [], color="0.3", ls=":", lw=0.9, label="closure diameter D$_\\Delta$"))
     fig.legend(handles=h, loc="upper center", bbox_to_anchor=(0.5, 0.02), ncol=3)
-    fig.text(0.01, -0.12, f"Same model steps for all four; parcel Nd with {wt} updraft weighting. Bottom: the "
+    fig.text(0.01, -0.12, f"Same model steps for all; parcel Nd with {wt} updraft weighting. Bottom: the "
              "observed and NorESM N(>D) curves cross their own mean Nd line at D$_\\Delta$.",
              fontsize=7, color="0.35")
     fig.savefig(path)
@@ -217,6 +248,8 @@ def main():
     ap.add_argument("--obs-resdir", default=os.path.join(HERE, "results_v1"))
     ap.add_argument("--model-resdir", default=os.path.join(HERE, "results_noresm"))
     ap.add_argument("--model-inputs", default=os.path.join(HERE, "inputs_noresm"))
+    ap.add_argument("--model-rundir", default=os.path.join(HERE, "runs_noresm"))
+    ap.add_argument("--criterion", type=int, default=2, help="PARSEC activation criterion (2 = AC5, as compare_nd)")
     ap.add_argument("--weighting", choices=["pdf", "flux"], default="pdf")
     ap.add_argument("--n-boot", type=int, default=200)
     ap.add_argument("--obs-repo", default=os.environ.get("OBS_REPO"))

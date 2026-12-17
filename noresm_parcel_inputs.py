@@ -183,6 +183,19 @@ def build(site, ds, a):
     print(f"   sigma_w = sqrt(WP2_CLUBB): median {np.nanmedian(sig):.2f} m/s (WSUB median {np.nanmedian(wsub):.2f}, "
           f"floored at 0.2)")
 
+    # NorESM's own activated number at cloud base: sum over modes of NACT_FRAC x NCONC (NACT_FRAC is in percent)
+    nact = np.zeros(ns)
+    have_nact = [m for m in modes if f"NACT_FRAC{m:02d}" in d]
+    if have_nact:
+        fr_all = np.stack([at_cb(f"NACT_FRAC{m:02d}") for m in have_nact])
+        scale = 0.01 if np.nanmax(fr_all) > 1.5 else 1.0
+        for m, f_ in zip(have_nact, fr_all):
+            nact += np.nan_to_num(f_ * scale) * np.nan_to_num(to_cm3(at_cb(f"NCONC{m:02d}"), f"NCONC{m:02d}"))
+        print(f"   NorESM activated number (sum NACT_FRAC x NCONC over {len(have_nact)} modes, NACT_FRAC "
+              f"{'percent' if scale < 1 else 'fraction'}): median {np.nanmedian(nact):.0f} cm-3")
+    else:
+        nact[:] = np.nan
+
     # model droplet number at cloud base
     awnc = to_cm3(at_cb("AWNC"), "AWNC")
     fr = at_cb("FREQL")
@@ -209,6 +222,7 @@ def build(site, ds, a):
          "cloud_base_level_hPa": ("hour", dsel(lev[cb])),
          "n_obs_hours": ("hour", dsel(n_obs), {"long_name": "observed cloud hours matched to this model step"}),
          "sigma_w_model": ("hour", dsel(sig), {"units": "m s-1"}),
+         "Nact_noresm": ("hour", dsel(nact), {"units": "cm-3", "long_name": "NorESM activated number: sum over modes of NACT_FRAC x NCONC"}),
          "WSUB": ("hour", dsel(wsub), {"units": "m s-1"})},
         coords={"hour": hrs.values[good], "diameter": ("diameter", GRID_NM, {"units": "nm"}),
                 "species": ("species", SPECIES)},

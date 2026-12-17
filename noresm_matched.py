@@ -41,7 +41,8 @@ from sites import SITES  # noqa: E402
 KEYS = [("obs", "Observed", "black", "-"),
         ("parcel_obs", "PARSEC, observed aerosol", "#D55E00", "-"),
         ("noresm", "NorESM", "#0072B2", "-"),
-        ("parcel_noresm", "PARSEC, NorESM aerosol", "#56B4E9", "--")]
+        ("parcel_noresm", "PARSEC, NorESM aerosol", "#56B4E9", "--"),
+        ("nact_noresm", "NorESM activated number", "#009E73", "-.")]
 
 
 def parcel_nd(resdir, site, wt):
@@ -90,22 +91,37 @@ def build(site, a, aq):
                                 n_obs_hours=("Nd_obs", "size"))
     ccn_step = pd.DataFrame(n_obs, index=step).groupby(level=0).mean().loc[agg.index]
     steps = agg.index
-    m_above = model_n_above(os.path.join(a.model_inputs, f"{site}_parcel_inputs.nc"), diam).loc[steps]
+    mpath = os.path.join(a.model_inputs, f"{site}_parcel_inputs.nc")
+    m_above = model_n_above(mpath, diam).loc[steps]
+    with xr.open_dataset(mpath) as d:
+        nact = (pd.Series(d["Nact_noresm"].values, index=pd.DatetimeIndex(d["hour"].values))
+                if "Nact_noresm" in d else pd.Series(np.nan, index=pd.DatetimeIndex(d["hour"].values)))
     agg["Nd_noresm"] = mod.loc[steps, "Nd_obs"].values
     agg["Nd_parcel_noresm"] = mod.loc[steps, "Nd_parcel"].values
+    agg["Nact_noresm"] = nact.reindex(steps).values
     i100 = int(np.argmin(np.abs(diam - 100)))
     agg["N100_obs"], agg["N100_noresm"] = ccn_step.iloc[:, i100].values, m_above.iloc[:, i100].values
     agg.insert(0, "site", site)
 
     nd = {"obs": agg["Nd_obs"].values, "parcel_obs": agg["Nd_parcel_obs"].values,
-          "noresm": agg["Nd_noresm"].values, "parcel_noresm": agg["Nd_parcel_noresm"].values}
+          "noresm": agg["Nd_noresm"].values, "parcel_noresm": agg["Nd_parcel_noresm"].values,
+          "nact_noresm": agg["Nact_noresm"].values}
     ccn = {"obs": ccn_step.to_numpy(float), "parcel_obs": ccn_step.to_numpy(float),
-           "noresm": m_above.to_numpy(float), "parcel_noresm": m_above.to_numpy(float)}
+           "noresm": m_above.to_numpy(float), "parcel_noresm": m_above.to_numpy(float),
+           "nact_noresm": m_above.to_numpy(float)}
     times = steps.values
     prof = pd.DataFrame({"D_nm": diam})
     row = dict(site=site, steps=len(steps), obs_hours=int(agg["n_obs_hours"].sum()),
                days=len(np.unique(steps.normalize())))
     for k, *_ in KEYS:
+        if not (np.isfinite(nd[k]) & (nd[k] > 0)).sum() > 20:
+            print(f"   {k}: too few positive values, skipped")
+            for c in ("S", "S_lo", "S_hi"):
+                prof[f"{c.replace('S', 'S_' + k, 1)}"] = np.nan
+            prof[f"meanlogN_{k}"] = np.nan
+            row.update({f"Nd_median_{k}": np.nan, f"meanlogNd_{k}": np.nan, f"Dd_{k}": np.nan, f"Dd_{k}_lo": np.nan,
+                        f"Dd_{k}_hi": np.nan, f"S_Dd_{k}": np.nan, f"S100_{k}": np.nan})
+            continue
         tab, dd = aq.susceptibility_table(ccn[k], nd[k], diam)
         sb, db = aq.bootstrap_by_day(times, ccn[k], nd[k], diam, a.n_boot)
         ci = np.array([aq._ci(sb[:, i]) for i in range(len(diam))])
@@ -118,6 +134,12 @@ def build(site, a, aq):
                     f"Dd_{k}": dd, f"Dd_{k}_lo": lo, f"Dd_{k}_hi": hi, f"S_Dd_{k}": s_dd,
                     f"S100_{k}": tab["S"].values[i100]})
     lo_ = lambda x, y: np.corrcoef(np.log10(x), np.log10(y))[0, 1]           # noqa: E731
+    okn = (nd["nact_noresm"] > 0) & (nd["noresm"] > 0)
+    if okn.sum() > 2:
+        row.update(r_noresm_nact=lo_(nd["noresm"][okn], nd["nact_noresm"][okn]),
+                   ratio_noresm_nact=np.median(nd["noresm"][okn] / nd["nact_noresm"][okn]),
+                   r_nact_parcel_noresm=lo_(nd["nact_noresm"][okn], nd["parcel_noresm"][okn]),
+                   ratio_parcel_nact=np.median(nd["parcel_noresm"][okn] / nd["nact_noresm"][okn]))
     row.update(r_obs_noresm=lo_(nd["obs"], nd["noresm"]),
                r_parcel_obs_noresm=lo_(nd["parcel_obs"], nd["parcel_noresm"]),
                r_N100_obs_noresm=lo_(agg["N100_obs"].values, agg["N100_noresm"].values),
@@ -131,6 +153,10 @@ def build(site, a, aq):
     print(f"   N(>100 nm) median: observed {row['N100_median_obs']:.0f}, NorESM {row['N100_median_noresm']:.0f}; "
           f"step-to-step r(log): Nd obs vs NorESM {row['r_obs_noresm']:.2f}, "
           f"N100 obs vs NorESM {row['r_N100_obs_noresm']:.2f}, parcel obs vs parcel NorESM {row['r_parcel_obs_noresm']:.2f}")
+    if "r_noresm_nact" in row:
+        print(f"   NorESM Nd vs its activated number: median ratio {row['ratio_noresm_nact']:.2f}, "
+              f"r(log) {row['r_noresm_nact']:.2f};  PARSEC vs NorESM activation (same aerosol): median ratio "
+              f"{row['ratio_parcel_nact']:.2f}, r(log) {row['r_nact_parcel_noresm']:.2f}")
     return agg, row, prof
 
 
@@ -147,6 +173,8 @@ def figure(rows, profs, wt, path):
         a0, a1 = axs[0, j], axs[1, j]
         for k, lab, c, ls in KEYS:
             a0.plot(d, prof[f"S_{k}"], color=c, ls=ls, lw=1.3, label=lab)
+            if not np.isfinite(prof[f"S_{k}"]).any():
+                continue
             if k in ("obs", "noresm"):
                 a0.fill_between(d, prof[f"S_{k}_lo"], prof[f"S_{k}_hi"], color=c, alpha=0.12, lw=0)
             if np.isfinite(row[f"Dd_{k}"]):
@@ -154,7 +182,8 @@ def figure(rows, profs, wt, path):
                     ax.axvline(row[f"Dd_{k}"], color=c, ls=":", lw=0.9)
             if k in ("obs", "noresm"):
                 a1.plot(d, 10 ** prof[f"meanlogN_{k}"], color=c, lw=1.3)
-            a1.axhline(10 ** row[f"meanlogNd_{k}"], color=c, ls=ls, lw=0.9, alpha=0.8)
+            if np.isfinite(row[f"meanlogNd_{k}"]):
+                a1.axhline(10 ** row[f"meanlogNd_{k}"], color=c, ls=ls, lw=0.9, alpha=0.8)
         a0.axhline(0, color="0.6", lw=0.7)
         a0.axhline(1, color="0.6", lw=0.7, ls=":")
         a0.set_ylim(-0.5, 1.5)
@@ -167,7 +196,7 @@ def figure(rows, profs, wt, path):
         a1.set_xticklabels(["20", "50", "100", "200", "500"])
         a1.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())    # no labels on the minor log ticks
         a1.set_xlim(15, 600)
-        lv = [10 ** row[f"meanlogNd_{k}"] for k, *_ in KEYS]
+        lv = [10 ** row[f"meanlogNd_{k}"] for k, *_ in KEYS if np.isfinite(row[f"meanlogNd_{k}"])]
         a1.set_ylim(min(lv) / 5, None)                             # down to a bit below the lowest Nd level
         if j == 0:
             a0.set_ylabel("Susceptibility S(D)")

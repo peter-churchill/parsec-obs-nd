@@ -55,11 +55,13 @@ def parcel_nd(resdir, site, wt):
     return t[(t["thermo"] != "placeholder") & (t["Nd_obs"] > 0) & (t["Nd_parcel"] > 0)]
 
 
-def parcel_at_w(rundir, site, w, criterion):
-    """PARSEC Nd per model step at one updraft per step (NorESM's WSUB, the single characteristic updraft its
-    Abdul-Razzak & Ghan activation uses), interpolated in log w / log Nd between the run grid's updrafts."""
+def parcel_at_w(rundir, site, w, criterion, which="nd"):
+    """PARSEC Nd (or peak supersaturation, which="smax") per model step at one updraft per step (NorESM's WSUB,
+    the single characteristic updraft its Abdul-Razzak & Ghan activation uses), interpolated in log w / log value
+    between the run grid's updrafts."""
     from weight_updrafts import load_runs
-    nd, _, _, _, hours = load_runs(rundir, site, criterion)
+    nd_, smax_, _, _, hours = load_runs(rundir, site, criterion)
+    nd = smax_ if which == "smax" else nd_
     nd.index = pd.DatetimeIndex(hours.values)
     wg = np.log10(nd.columns.to_numpy(float))
     out = pd.Series(np.nan, index=w.index)
@@ -117,11 +119,14 @@ def build(site, a, aq):
         hh = pd.DatetimeIndex(d["hour"].values)
         nact = pd.Series(d["Nact_noresm"].values, index=hh) if "Nact_noresm" in d else pd.Series(np.nan, index=hh)
         wsub = pd.Series(d["WSUB"].values, index=hh) if "WSUB" in d else pd.Series(np.nan, index=hh)
+        smax_m = pd.Series(d["Smax_incld_pct"].values, index=hh) if "Smax_incld_pct" in d else None
     agg["Nd_noresm"] = mod.loc[steps, "Nd_obs"].values
     agg["Nd_parcel_noresm"] = mod.loc[steps, "Nd_parcel"].values
     agg["Nact_noresm"] = nact.reindex(steps).values
     agg["WSUB"] = wsub.reindex(steps).values
     agg["Nd_parcel_noresm_wsub"] = parcel_at_w(a.model_rundir, site, wsub.reindex(steps), a.criterion).values
+    agg["Smax_parcel_wsub_pct"] = parcel_at_w(a.model_rundir, site, wsub.reindex(steps), a.criterion, "smax").values
+    agg["Smax_noresm_pct"] = smax_m.reindex(steps).values if smax_m is not None else np.nan
     i100 = int(np.argmin(np.abs(diam - 100)))
     agg["N100_obs"], agg["N100_noresm"] = ccn_step.iloc[:, i100].values, m_above.iloc[:, i100].values
     agg.insert(0, "site", site)
@@ -168,6 +173,12 @@ def build(site, a, aq):
         row.update(ratio_parcelwsub_nact=np.median(nd["parcel_noresm_wsub"][okw] / nd["nact_noresm"][okw]),
                    r_parcelwsub_nact=lo_(nd["parcel_noresm_wsub"][okw], nd["nact_noresm"][okw]),
                    WSUB_median=np.nanmedian(agg["WSUB"]))
+    sm, sp = agg["Smax_noresm_pct"].to_numpy(float), agg["Smax_parcel_wsub_pct"].to_numpy(float)
+    oks = np.isfinite(sm) & (sm > 0) & np.isfinite(sp) & (sp > 0)
+    row["smax_steps"] = int(oks.sum())
+    if oks.sum() > 2:
+        row.update(Smax_noresm_median=np.median(sm[oks]), Smax_parcel_wsub_median=np.median(sp[oks]),
+                   ratio_smax=np.median(sp[oks] / sm[oks]), r_smax=lo_(sm[oks], sp[oks]))
     row.update(r_obs_noresm=lo_(nd["obs"], nd["noresm"]),
                r_parcel_obs_noresm=lo_(nd["parcel_obs"], nd["parcel_noresm"]),
                r_N100_obs_noresm=lo_(agg["N100_obs"].values, agg["N100_noresm"].values),
@@ -185,6 +196,12 @@ def build(site, a, aq):
         print(f"   NorESM Nd vs its activated number: median ratio {row['ratio_noresm_nact']:.2f}, "
               f"r(log) {row['r_noresm_nact']:.2f};  PARSEC vs NorESM activation (same aerosol): median ratio "
               f"{row['ratio_parcel_nact']:.2f}, r(log) {row['r_nact_parcel_noresm']:.2f}")
+    if "ratio_smax" in row:
+        print(f"   peak supersaturation at w = WSUB ({row['smax_steps']} steps with NorESM Smax > 0): NorESM "
+              f"{row['Smax_noresm_median']:.3f} %, PARSEC {row['Smax_parcel_wsub_median']:.3f} %; median ratio "
+              f"PARSEC/NorESM {row['ratio_smax']:.2f}, r(log) {row['r_smax']:.2f}")
+    elif "Smax_noresm_pct" in agg and not np.isfinite(agg["Smax_noresm_pct"]).any():
+        print("   no NorESM Smax in the inputs (rerun noresm_station_subset.py and noresm_parcel_inputs.py)")
     if "ratio_parcelwsub_nact" in row:
         print(f"   PARSEC at w = WSUB (median {row['WSUB_median']:.2f} m/s) vs NorESM activation: median ratio "
               f"{row['ratio_parcelwsub_nact']:.2f}, r(log) {row['r_parcelwsub_nact']:.2f}")

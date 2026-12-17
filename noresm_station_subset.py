@@ -16,6 +16,7 @@ import xarray as xr
 
 SRC = "/share/sabl0586/all_stations_NorESM_OsloAero_prcp2szdst_f19_f19_noresmv211_corr_ilevall_levs_4Peter.nc"
 KEEP = re.compile(r"^(NCONC\d+|NMR\d+|SIGMA\d+|NACT_FRAC\d+|AWNC|FREQL|LCLOUD|CLDLIQ|WP2_CLUBB|WSUB|T|PS|Q|"
+                  r"Smax_incld|Smax_cldv|Smax_incld_supZero|"
                   r"RELHUM|Z3|PBLH|hyai|hybi|hyam|hybm|P0|"
                   r"(SO4|OM|BC|SS|DST|SOA|MSA)_[A-Z0-9]+(_OCW)?)$")
 DROP = re.compile(r"(DDF|CLXF|CMXF)$")

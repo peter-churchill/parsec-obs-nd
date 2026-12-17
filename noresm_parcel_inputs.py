@@ -196,6 +196,16 @@ def build(site, ds, a):
     else:
         nact[:] = np.nan
 
+    # NorESM's peak supersaturation at cloud base (%): the Smax its activation produced. The fields are stored
+    # as fractions although labelled "m"; converted by magnitude. Smax_incld is 0 where no activation happened.
+    smax = {}
+    for v in ("Smax_incld", "Smax_cldv"):
+        if v in d:
+            x = at_cb(v)
+            pos = x[np.isfinite(x) & (x > 0)]
+            smax[v] = x * (100.0 if pos.size and np.nanmedian(pos) < 0.05 else 1.0)
+            print(f"   {v}: >0 at {pos.size} of {ns} steps, median of those {np.nanmedian(smax[v][smax[v] > 0]):.3f} %")
+
     # model droplet number at cloud base
     awnc = to_cm3(at_cb("AWNC"), "AWNC")
     fr = at_cb("FREQL")
@@ -222,6 +232,8 @@ def build(site, ds, a):
          "cloud_base_level_hPa": ("hour", dsel(lev[cb])),
          "n_obs_hours": ("hour", dsel(n_obs), {"long_name": "observed cloud hours matched to this model step"}),
          "sigma_w_model": ("hour", dsel(sig), {"units": "m s-1"}),
+         **{f"{v}_pct": ("hour", dsel(x), {"units": "%", "long_name": f"NorESM {v} at cloud base, percent"})
+            for v, x in smax.items()},
          "Nact_noresm": ("hour", dsel(nact), {"units": "cm-3", "long_name": "NorESM activated number: sum over modes of NACT_FRAC x NCONC"}),
          "WSUB": ("hour", dsel(wsub), {"units": "m s-1"})},
         coords={"hour": hrs.values[good], "diameter": ("diameter", GRID_NM, {"units": "nm"}),
